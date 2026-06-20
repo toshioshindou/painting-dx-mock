@@ -1,0 +1,3092 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>塗装スケジュール管理_2026 — AI最適化版 (index_3)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { corePlugins: { preflight: false } };</script>
+  <style>
+    :root {
+      --sheets-green: #0F9D58;
+      --sheets-green-dark: #0B8043;
+      --sheets-green-light: #E6F4EA;
+      --chat-blue: #1A73E8;
+      --drive-yellow: #FBBC04;
+      --border: #DADCE0;
+      --border-light: #E8EAED;
+      --text: #202124;
+      --text-secondary: #5F6368;
+      --bg: #F8F9FA;
+      --white: #FFFFFF;
+      --highlight: #FFF9C4;
+      --highlight-border: #F9A825;
+      --shadow: 0 1px 3px rgba(60,64,67,.15), 0 4px 8px rgba(60,64,67,.1);
+      --shadow-lg: 0 4px 16px rgba(60,64,67,.2);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    .hidden { display: none !important; }
+
+    body {
+      font-family: 'Roboto', 'Noto Sans JP', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      vertical-align: middle;
+      font-size: 20px;
+    }
+
+    /* App Bar */
+    .app-bar {
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 8px 16px;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .app-bar .sheets-icon {
+      width: 40px;
+      height: 40px;
+      background: var(--sheets-green);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .app-bar .title-area h1 {
+      font-size: 18px;
+      font-weight: 400;
+      line-height: 1.3;
+    }
+
+    .app-bar .title-area .subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .app-bar .spacer { flex: 1; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 16px;
+      font-size: 12px;
+      background: var(--sheets-green-light);
+      color: var(--sheets-green-dark);
+    }
+
+    .btn-icon {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 8px;
+      border-radius: 50%;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-icon:hover { background: var(--border-light); }
+
+    /* Toolbar */
+    .toolbar {
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .toolbar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--white);
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    .toolbar-btn:hover { background: var(--bg); }
+
+    .toolbar-btn.primary {
+      background: var(--sheets-green);
+      color: white;
+      border-color: var(--sheets-green);
+    }
+
+    .toolbar-btn.primary:hover { background: var(--sheets-green-dark); }
+
+    /* Main Layout */
+    .main-layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .sheet-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    /* Input Form */
+    .input-panel {
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .input-panel.hidden { display: none; }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .form-group label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .form-group select,
+    .form-group input {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 13px;
+      font-family: inherit;
+      min-width: 140px;
+    }
+
+    .form-group select:focus,
+    .form-group input:focus {
+      outline: 2px solid var(--sheets-green);
+      border-color: var(--sheets-green);
+    }
+
+    .btn-submit {
+      padding: 8px 20px;
+      background: var(--sheets-green);
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-submit:hover { background: var(--sheets-green-dark); }
+
+    /* Sheet Grid */
+    .grid-container {
+      flex: 1;
+      overflow: auto;
+      background: var(--white);
+    }
+
+    .sheet-grid {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .sheet-grid th {
+      background: #F1F3F4;
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      text-align: left;
+      font-weight: 500;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      white-space: nowrap;
+    }
+
+    .sheet-grid td {
+      border: 1px solid var(--border-light);
+      padding: 6px 10px;
+      white-space: nowrap;
+    }
+
+    .sheet-grid tr:hover td { background: #F8F9FA; }
+
+    .sheet-grid tr.new-row td {
+      animation: highlightFade 2.5s ease-out;
+    }
+
+    @keyframes highlightFade {
+      0% { background: var(--highlight); }
+      100% { background: transparent; }
+    }
+
+    .row-num {
+      background: #F1F3F4 !important;
+      color: var(--text-secondary);
+      text-align: center;
+      width: 40px;
+      font-size: 11px;
+    }
+
+    .master-note {
+      color: var(--text-secondary);
+      font-size: 12px;
+      max-width: 280px;
+      white-space: normal;
+    }
+
+    .line-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .line-a { background: #E8F0FE; color: #1967D2; }
+    .line-b { background: #FCE8E6; color: #C5221F; }
+    .line-c { background: #FEF7E0; color: #E37400; }
+    .line-d { background: #E6F4EA; color: #137333; }
+
+    .btn-recipe {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      background: #FFF8E1;
+      border: 1px solid var(--drive-yellow);
+      border-radius: 4px;
+      font-size: 11px;
+      color: #B06000;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-recipe:hover { background: #FFF3C4; }
+
+    .btn-recipe .material-symbols-outlined { font-size: 16px; color: var(--drive-yellow); }
+
+    /* Sheet Tabs */
+    .sheet-tabs {
+      display: flex;
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      padding: 0 8px;
+      flex-shrink: 0;
+      gap: 2px;
+    }
+
+    .sheet-tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border: none;
+      background: none;
+      font-size: 13px;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      color: var(--text-secondary);
+    }
+
+    .sheet-tab:hover { background: var(--bg); }
+
+    .sheet-tab.active {
+      color: var(--sheets-green);
+      border-bottom-color: var(--sheets-green);
+      font-weight: 500;
+    }
+
+    .sheet-tab .material-symbols-outlined { font-size: 18px; }
+
+    /* Chat Panel */
+    .chat-panel {
+      width: 340px;
+      background: var(--white);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .chat-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chat-header h2 {
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .chat-header .gas-badge {
+      font-size: 10px;
+      background: #E8F0FE;
+      color: var(--chat-blue);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .chat-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .chat-empty {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 12px;
+      padding: 40px 20px;
+    }
+
+    .chat-card {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 12px;
+      border-left: 3px solid var(--chat-blue);
+      animation: slideIn 0.4s ease-out;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(20px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .chat-card-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .chat-bot-icon {
+      width: 28px;
+      height: 28px;
+      background: var(--chat-blue);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 14px;
+    }
+
+    .chat-bot-name {
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .chat-time {
+      font-size: 10px;
+      color: var(--text-secondary);
+      margin-left: auto;
+    }
+
+    .chat-card-body {
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .chat-card-body .mention {
+      color: var(--chat-blue);
+      font-weight: 500;
+    }
+
+    .chat-card-footer {
+      margin-top: 8px;
+      font-size: 10px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .handover-now {
+      background: #FEF7E0;
+      border-left: 3px solid var(--drive-yellow);
+      padding: 6px 8px;
+      border-radius: 6px;
+      margin: 8px 0;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .handover {
+      margin: 6px 0;
+      border-top: 1px solid var(--border-light);
+      padding-top: 4px;
+    }
+
+    .handover-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+      border-bottom: 1px dashed var(--border-light);
+      font-size: 11px;
+    }
+
+    .handover-row:last-child { border-bottom: none; }
+
+    .handover-time {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      color: var(--text);
+      flex: 1;
+      min-width: 0;
+    }
+
+    .handover-worker {
+      margin-left: auto;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .handover-furnace { color: var(--text-secondary); font-weight: 500; }
+
+    .handover-end {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .team-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .team-chip {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      background: var(--bg);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-light);
+    }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.45);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: var(--white);
+      border-radius: 8px;
+      width: 90%;
+      max-width: 640px;
+      max-height: 85vh;
+      overflow: hidden;
+      box-shadow: var(--shadow-lg);
+      animation: modalIn 0.25s ease-out;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-header .drive-icon {
+      color: var(--drive-yellow);
+      font-size: 24px;
+    }
+
+    .modal-header h3 {
+      font-size: 16px;
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 50%;
+      color: var(--text-secondary);
+    }
+
+    .modal-close:hover { background: var(--border-light); }
+
+    .breadcrumb {
+      padding: 8px 20px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .breadcrumb .material-symbols-outlined { font-size: 16px; }
+
+    .modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      max-height: calc(85vh - 120px);
+    }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .photo-item {
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 4/3;
+      position: relative;
+    }
+
+    .photo-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .photo-label {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(0,0,0,.6);
+      color: white;
+      font-size: 10px;
+      padding: 4px 8px;
+    }
+
+    .recipe-memo {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 16px;
+      border: 1px solid var(--border-light);
+    }
+
+    .recipe-memo h4 {
+      font-size: 13px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .recipe-table {
+      width: 100%;
+      font-size: 12px;
+    }
+
+    .recipe-table td {
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .recipe-table td:first-child {
+      color: var(--text-secondary);
+      width: 120px;
+    }
+
+    .recipe-comment {
+      margin-top: 12px;
+      padding: 10px;
+      background: var(--white);
+      border-radius: 4px;
+      font-size: 12px;
+      line-height: 1.6;
+      border-left: 3px solid var(--sheets-green);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 60px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #323232;
+      color: white;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 13px;
+      z-index: 200;
+      opacity: 0;
+      transition: all 0.3s ease;
+      pointer-events: none;
+      max-width: 90%;
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Demo hint */
+    .demo-banner {
+      background: linear-gradient(90deg, var(--sheets-green-light), #E8F0FE);
+      padding: 8px 16px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .demo-banner .material-symbols-outlined {
+      color: var(--sheets-green);
+      font-size: 18px;
+    }
+
+    .master-header-info {
+      padding: 12px 16px;
+      background: var(--sheets-green-light);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .master-header-info .material-symbols-outlined {
+      color: var(--sheets-green);
+    }
+
+    .master-header-info.hidden { display: none; }
+
+    .contact-info {
+      padding: 12px 16px;
+      background: #E8F0FE;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .contact-info .material-symbols-outlined { color: var(--chat-blue); }
+    .contact-info.hidden { display: none; }
+    .contact-info .spacer { flex: 1; }
+
+    .btn-add-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      background: var(--chat-blue);
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .btn-add-row:hover { background: #1557B0; }
+
+    .contact-sheet { padding-bottom: 16px; }
+
+    .contact-section-title {
+      padding: 12px 16px 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--white);
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .mention-cell { color: var(--chat-blue); font-weight: 500; }
+
+    .dry-time { font-weight: 500; color: var(--sheets-green-dark); }
+    .complete-date { font-weight: 500; color: #1967D2; }
+
+    .timeline-cell { min-width: 420px; white-space: normal; }
+
+    .gantt-info {
+      padding: 12px 16px;
+      background: #E6F4EA;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .gantt-info .material-symbols-outlined { color: var(--sheets-green); }
+    .gantt-info.hidden { display: none; }
+
+    .gantt-sheet {
+      overflow: auto;
+      height: 100%;
+      background: var(--white);
+    }
+
+    .gantt-empty {
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .gantt-wrap { min-width: max-content; }
+
+    .gantt-axis-row {
+      display: flex;
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      background: var(--white);
+      border-bottom: 2px solid var(--border);
+    }
+
+    .gantt-axis-label {
+      flex: 0 0 190px;
+      position: sticky;
+      left: 0;
+      z-index: 5;
+      background: #F1F3F4;
+      border-right: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .gantt-axis-track {
+      position: relative;
+      flex: 0 0 auto;
+      height: 36px;
+      background: #FAFAFA;
+    }
+
+    .gantt-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: 1px solid var(--border-light);
+      font-size: 9px;
+      color: var(--text-secondary);
+      padding: 2px 4px;
+      white-space: nowrap;
+    }
+
+    .gantt-tick-day {
+      border-left: 2px solid var(--border);
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .gantt-row {
+      display: flex;
+    }
+
+    .gantt-row-label {
+      flex: 0 0 190px;
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: var(--white);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-light);
+      padding: 6px 10px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 34px;
+    }
+
+    .gantt-row-label .worker-name { font-weight: 500; }
+    .gantt-row-label .worker-sub { font-size: 10px; color: var(--text-secondary); }
+
+    .gantt-line-head {
+      flex: 0 0 190px;
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: var(--sheets-green-light);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--sheets-green-dark);
+    }
+
+    .gantt-line-head-track {
+      flex: 0 0 auto;
+      background: var(--sheets-green-light);
+      border-bottom: 1px solid var(--border);
+      height: 28px;
+    }
+
+    .gantt-track {
+      position: relative;
+      height: 34px;
+      flex: 0 0 auto;
+      border-bottom: 1px solid var(--border-light);
+      background: repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent calc(48px - 1px),
+        var(--border-light) calc(48px - 1px),
+        var(--border-light) 48px
+      );
+    }
+
+    .gantt-night-band {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(95, 99, 104, 0.08);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .gantt-axis-track .gantt-night-band {
+      z-index: 0;
+    }
+
+    .gantt-bar-badge {
+      font-size: 8px;
+      margin-left: 2px;
+      opacity: 0.85;
+      font-weight: 700;
+    }
+
+    .ai-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--sheets-green-dark);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .ai-toggle input { accent-color: var(--sheets-green); }
+
+    .ai-summary {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-left: 8px;
+    }
+
+    .color-chip {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      line-height: 1.4;
+    }
+
+    .color-chip-default {
+      background: #F8F9FA;
+      color: var(--text-secondary);
+      border-color: var(--border);
+    }
+
+    .gantt-info {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .gantt-bar {
+      position: absolute;
+      top: 5px;
+      height: 24px;
+      border-radius: 4px;
+      font-size: 10px;
+      padding: 0 6px;
+      overflow: hidden;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      cursor: default;
+      border: 1px solid rgba(0,0,0,.08);
+      box-shadow: 0 1px 2px rgba(0,0,0,.06);
+      z-index: 1;
+    }
+
+    .gantt-now {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #EA4335;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .gantt-now-label {
+      position: absolute;
+      top: -14px;
+      left: -12px;
+      font-size: 9px;
+      color: #EA4335;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .master-header-info .spacer { flex: 1; }
+
+    .btn-create-recipe {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      background: var(--sheets-green);
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .btn-create-recipe:hover { background: var(--sheets-green-dark); }
+
+    .modal.modal-wide { max-width: 720px; }
+
+    .recipe-form-section {
+      margin-bottom: 20px;
+    }
+
+    .recipe-form-section h4 {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .recipe-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .recipe-form-grid .full-width { grid-column: 1 / -1; }
+
+    .recipe-form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .recipe-form-field label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .recipe-form-field input,
+    .recipe-form-field select,
+    .recipe-form-field textarea {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    .recipe-form-field textarea {
+      min-height: 64px;
+      resize: vertical;
+    }
+
+    .recipe-form-field input:focus,
+    .recipe-form-field select:focus,
+    .recipe-form-field textarea:focus {
+      outline: 2px solid var(--sheets-green);
+      border-color: var(--sheets-green);
+    }
+
+    .recipe-form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-light);
+    }
+
+    .btn-cancel {
+      padding: 8px 20px;
+      background: var(--white);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-cancel:hover { background: var(--bg); }
+
+    .btn-save-recipe {
+      padding: 8px 20px;
+      background: var(--sheets-green);
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-save-recipe:hover { background: var(--sheets-green-dark); }
+  </style>
+</head>
+<body>
+
+  <!-- App Bar -->
+  <header class="app-bar">
+    <div class="sheets-icon">S</div>
+    <div class="title-area">
+      <h1>塗装スケジュール管理_2026</h1>
+      <div class="subtitle">Google スプレッドシート — クイックウィン DX プロトタイプ</div>
+    </div>
+    <div class="spacer"></div>
+    <span class="badge">
+      <span class="material-symbols-outlined" style="font-size:14px">cloud_done</span>
+      ドライブに保存済み
+    </span>
+    <button class="btn-icon" title="共有"><span class="material-symbols-outlined">share</span></button>
+    <button class="btn-icon" title="履歴"><span class="material-symbols-outlined">history</span></button>
+  </header>
+
+  <!-- Demo Banner -->
+  <div class="demo-banner">
+    <span class="material-symbols-outlined">lightbulb</span>
+    <span>デモ（AI最適化版）: 受注入力→AIが投入順・段取り・先行流動を最適化→ガント表示→Chat通知。トグルOFFで従来の受注順計画と比較できます</span>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <button class="toolbar-btn"><span class="material-symbols-outlined">undo</span></button>
+    <button class="toolbar-btn"><span class="material-symbols-outlined">redo</span></button>
+    <button class="toolbar-btn"><span class="material-symbols-outlined">print</span> 印刷</button>
+    <button class="toolbar-btn"><span class="material-symbols-outlined">filter_list</span> フィルタ</button>
+    <div class="spacer"></div>
+    <button class="toolbar-btn primary hidden" id="btnAddContact">
+      <span class="material-symbols-outlined">person_add</span> 行を追加
+    </button>
+    <button class="toolbar-btn primary hidden" id="btnCreateRecipe">
+      <span class="material-symbols-outlined">note_add</span> 新規レシピ作成
+    </button>
+    <button class="toolbar-btn primary" id="btnQuickAdd">
+      <span class="material-symbols-outlined">add</span> 新規受注
+    </button>
+  </div>
+
+  <div class="main-layout">
+    <!-- Sheet Area -->
+    <div class="sheet-area">
+      <!-- Order Input Form -->
+      <div class="input-panel" id="inputPanel">
+        <div class="form-group">
+          <label>製品種別</label>
+          <select id="inputProduct"></select>
+        </div>
+        <div class="form-group">
+          <label>塗装タイプ</label>
+          <select id="inputPaintType"></select>
+        </div>
+        <div class="form-group">
+          <label>色</label>
+          <select id="inputColor"></select>
+        </div>
+        <div class="form-group">
+          <label>数量</label>
+          <input type="number" id="inputQty" value="50" min="1" max="9999">
+        </div>
+        <div class="form-group">
+          <label>着手日時</label>
+          <input type="datetime-local" id="inputStart">
+        </div>
+        <button class="btn-submit" id="btnSubmit">
+          <span class="material-symbols-outlined">event_available</span>
+          スケジュール確定
+        </button>
+      </div>
+
+      <!-- Master Info Banner -->
+      <div class="master-header-info hidden" id="masterInfo">
+        <span class="material-symbols-outlined">engineering</span>
+        <span>職人暗黙知マスタ（石垣）— 製品×塗装タイプごとの5工程・段取り時間・タクトタイム(50個あたり分)・推奨ラインを管理。受注入力時に自動参照されます。</span>
+        <div class="spacer"></div>
+        <button class="btn-create-recipe" id="btnCreateRecipeBanner">
+          <span class="material-symbols-outlined" style="font-size:16px">note_add</span>
+          新規レシピ作成
+        </button>
+      </div>
+
+      <!-- Contact Info Banner -->
+      <div class="contact-info hidden" id="contactInfo">
+        <span class="material-symbols-outlined">group</span>
+        <span>担当者マスタ — ラインごとのChat通知先を管理。スプレッドシート同様、行を追加して担当者を登録できます。</span>
+        <div class="spacer"></div>
+        <button class="btn-add-row" id="btnAddContactBanner">
+          <span class="material-symbols-outlined" style="font-size:16px">person_add</span>
+          行を追加
+        </button>
+      </div>
+
+      <!-- Gantt Info Banner -->
+      <div class="gantt-info hidden" id="ganttInfo">
+        <span class="material-symbols-outlined">psychology</span>
+        <span>AI工程最適化 — 同種・同色をまとめて段取り短縮、大ロットは先行流動で手待ちを削減</span>
+        <label class="ai-toggle">
+          <input type="checkbox" id="aiOptimizeToggle" checked>
+          AI最適化 ON
+        </label>
+        <span class="ai-summary" id="aiSummary"></span>
+      </div>
+
+      <!-- Grid -->
+      <div class="grid-container">
+        <table class="sheet-grid" id="orderGrid">
+          <thead>
+            <tr>
+              <th class="row-num"></th>
+              <th>受注No</th>
+              <th>製品種別</th>
+              <th>塗装タイプ</th>
+              <th>色</th>
+              <th>数量</th>
+              <th>推奨ライン</th>
+              <th>着手日時</th>
+              <th>工程フロー</th>
+              <th>完了予定日時</th>
+              <th>レシピ</th>
+            </tr>
+          </thead>
+          <tbody id="orderBody"></tbody>
+        </table>
+
+        <table class="sheet-grid hidden" id="masterGrid">
+          <thead>
+            <tr>
+              <th class="row-num"></th>
+              <th>製品種別</th>
+              <th>塗装タイプ</th>
+              <th>標準工程（段取り）</th>
+              <th>タクトタイム(50個)</th>
+              <th>標準工数(50個)</th>
+              <th>推奨ライン</th>
+              <th>備考（職人メモ）</th>
+            </tr>
+          </thead>
+          <tbody id="masterBody"></tbody>
+        </table>
+
+        <div class="contact-sheet hidden" id="contactSheet">
+          <div class="contact-section-title">ライン担当者マスタ</div>
+          <table class="sheet-grid" id="lineContactGrid">
+            <thead>
+              <tr>
+                <th class="row-num"></th>
+                <th>ライン</th>
+                <th>担当者名</th>
+                <th>Chatメンション</th>
+                <th>通知チャンネル</th>
+              </tr>
+            </thead>
+            <tbody id="lineContactBody"></tbody>
+          </table>
+          <div class="contact-section-title">製品割り当て一覧（職人暗黙知マスタ参照）</div>
+          <table class="sheet-grid" id="productAssignGrid">
+            <thead>
+              <tr>
+                <th class="row-num"></th>
+                <th>製品種別</th>
+                <th>塗装タイプ</th>
+                <th>推奨ライン</th>
+                <th>担当者名</th>
+                <th>Chatメンション</th>
+              </tr>
+            </thead>
+            <tbody id="productAssignBody"></tbody>
+          </table>
+        </div>
+
+        <div class="gantt-sheet hidden" id="ganttSheet"></div>
+      </div>
+
+      <!-- Sheet Tabs -->
+      <div class="sheet-tabs">
+        <button class="sheet-tab active" data-sheet="order">
+          <span class="material-symbols-outlined">receipt_long</span>
+          受注入力シート
+        </button>
+        <button class="sheet-tab" data-sheet="master">
+          <span class="material-symbols-outlined">menu_book</span>
+          職人暗黙知マスタシート
+        </button>
+        <button class="sheet-tab" data-sheet="contact">
+          <span class="material-symbols-outlined">group</span>
+          担当者マスタシート
+        </button>
+        <button class="sheet-tab" data-sheet="gantt">
+          <span class="material-symbols-outlined">view_timeline</span>
+          工程ガントチャート
+        </button>
+      </div>
+    </div>
+
+    <!-- Chat Panel -->
+    <aside class="chat-panel">
+      <div class="chat-header">
+        <span class="material-symbols-outlined" style="color:var(--chat-blue)">chat</span>
+        <h2>Google Chat 通知ログ</h2>
+        <span class="gas-badge">GAS連携</span>
+      </div>
+      <div class="chat-log" id="chatLog">
+        <div class="chat-empty" id="chatEmpty">
+          スケジュール確定時に<br>GAS → Chat Webhook 通知が<br>ここに表示されます
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Drive Modal -->
+  <div class="modal-overlay" id="driveModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="material-symbols-outlined drive-icon">folder</span>
+        <h3 id="modalTitle">レシピフォルダ</h3>
+        <button class="modal-close" id="modalClose">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="breadcrumb">
+        <span class="material-symbols-outlined">home</span>
+        マイドライブ / 塗装レシピ / <span id="modalFolder"></span>
+      </div>
+      <div class="modal-body">
+        <div class="photo-grid" id="modalPhotos"></div>
+        <div class="recipe-memo">
+          <h4><span class="material-symbols-outlined">description</span> レシピメモ</h4>
+          <table class="recipe-table" id="modalRecipe"></table>
+          <div class="recipe-comment" id="modalComment"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recipe Create Modal -->
+  <div class="modal-overlay" id="recipeCreateModal">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <span class="material-symbols-outlined drive-icon">note_add</span>
+        <h3>新規レシピ作成</h3>
+        <button class="modal-close" id="recipeCreateClose">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="recipe-form-section">
+          <h4><span class="material-symbols-outlined">menu_book</span> 職人暗黙知マスタ</h4>
+          <div class="recipe-form-grid">
+            <div class="recipe-form-field">
+              <label>製品種別 *</label>
+              <input type="text" id="rcProduct" placeholder="例: 自動車部品（バンパー）">
+            </div>
+            <div class="recipe-form-field">
+              <label>塗装タイプ *</label>
+              <input type="text" id="rcPaintType" placeholder="例: ウレタン">
+            </div>
+            <div class="recipe-form-field">
+              <label>前処理 段取り(h) *</label>
+              <input type="number" id="rcStepPrep" min="0" step="0.1" placeholder="例: 0.3">
+            </div>
+            <div class="recipe-form-field">
+              <label>前処理 タクト(50個/分)</label>
+              <input type="number" id="rcTaktPrep" min="0" step="1" placeholder="例: 20">
+            </div>
+            <div class="recipe-form-field">
+              <label>マスキング 段取り(h)</label>
+              <input type="number" id="rcStepMask" min="0" step="0.1" placeholder="0=不要">
+            </div>
+            <div class="recipe-form-field">
+              <label>マスキング タクト(50個/分)</label>
+              <input type="number" id="rcTaktMask" min="0" step="1" placeholder="例: 30">
+            </div>
+            <div class="recipe-form-field">
+              <label>塗装 段取り(h) *</label>
+              <input type="number" id="rcStepPaint" min="0.1" step="0.1" placeholder="例: 0.2">
+            </div>
+            <div class="recipe-form-field">
+              <label>塗装 タクト(50個/分)</label>
+              <input type="number" id="rcTaktPaint" min="0" step="1" placeholder="例: 25">
+            </div>
+            <div class="recipe-form-field">
+              <label>焼付乾燥 バッチ(h) *</label>
+              <input type="number" id="rcStepDry" min="0.1" step="0.1" placeholder="例: 6.0">
+            </div>
+            <div class="recipe-form-field">
+              <label>検査梱包 段取り(h) *</label>
+              <input type="number" id="rcStepInspect" min="0.1" step="0.1" placeholder="例: 0.15">
+            </div>
+            <div class="recipe-form-field">
+              <label>検査梱包 タクト(50個/分)</label>
+              <input type="number" id="rcTaktInspect" min="0" step="1" placeholder="例: 15">
+            </div>
+            <div class="recipe-form-field">
+              <label>推奨ライン *</label>
+              <select id="rcLine"></select>
+            </div>
+            <div class="recipe-form-field full-width">
+              <label>備考（職人メモ）</label>
+              <textarea id="rcNote" placeholder="スケジュール計算に使う短いメモ"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="recipe-form-section">
+          <h4><span class="material-symbols-outlined">folder</span> レシピフォルダ（Google Drive）</h4>
+          <div class="recipe-form-grid">
+            <div class="recipe-form-field full-width">
+              <label>フォルダ名（空欄時は自動生成）</label>
+              <input type="text" id="rcFolder" placeholder="例: 自動車部品_バンパー_ウレタン">
+            </div>
+            <div class="recipe-form-field">
+              <label>膜厚</label>
+              <input type="text" id="rcSpecThickness" placeholder="例: 80-100 μm">
+            </div>
+            <div class="recipe-form-field">
+              <label>焼付温度 / 乾燥条件</label>
+              <input type="text" id="rcSpecTemp" placeholder="例: 60℃ × 30分">
+            </div>
+            <div class="recipe-form-field">
+              <label>プライマー</label>
+              <input type="text" id="rcSpecPrimer" placeholder="例: S-200（下処理）">
+            </div>
+            <div class="recipe-form-field">
+              <label>コート数</label>
+              <input type="text" id="rcSpecCoats" placeholder="例: 2コート">
+            </div>
+            <div class="recipe-form-field full-width">
+              <label>レシピ詳細メモ</label>
+              <textarea id="rcComment" placeholder="石垣さんメモ: 施工上の注意点など"></textarea>
+            </div>
+            <div class="recipe-form-field">
+              <label>施工写真URL 1</label>
+              <input type="url" id="rcPhoto1" placeholder="https://...">
+            </div>
+            <div class="recipe-form-field">
+              <label>施工写真URL 2</label>
+              <input type="url" id="rcPhoto2" placeholder="https://...（任意）">
+            </div>
+            <div class="recipe-form-field">
+              <label>施工写真URL 3</label>
+              <input type="url" id="rcPhoto3" placeholder="https://...（任意）">
+            </div>
+          </div>
+        </div>
+        <div class="recipe-form-actions">
+          <button class="btn-cancel" id="recipeCreateCancel">キャンセル</button>
+          <button class="btn-save-recipe" id="recipeCreateSave">
+            <span class="material-symbols-outlined">save</span>
+            レシピを登録
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contact Add Modal -->
+  <div class="modal-overlay" id="contactAddModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="material-symbols-outlined" style="color:var(--chat-blue)">person_add</span>
+        <h3>担当者マスタ — 行を追加</h3>
+        <button class="modal-close" id="contactAddClose">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="recipe-form-grid">
+          <div class="recipe-form-field">
+            <label>ライン名 *</label>
+            <input type="text" id="caLine" placeholder="例: Eライン">
+          </div>
+          <div class="recipe-form-field">
+            <label>担当者名 *</label>
+            <input type="text" id="caName" placeholder="例: 山田 健太">
+          </div>
+          <div class="recipe-form-field">
+            <label>Chatメンション *</label>
+            <input type="text" id="caMention" placeholder="例: @山田">
+          </div>
+          <div class="recipe-form-field">
+            <label>通知チャンネル</label>
+            <input type="text" id="caChannel" placeholder="空欄時は #ライン名-塗装">
+          </div>
+        </div>
+        <div class="recipe-form-actions">
+          <button class="btn-cancel" id="contactAddCancel">キャンセル</button>
+          <button class="btn-save-recipe" id="contactAddSave">
+            <span class="material-symbols-outlined">add</span>
+            行を追加
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ===== Master Data (職人暗黙知) =====
+    /*
+     * =============================================================================
+     * 職人暗黙知マスタ（石垣）— マルチ工程データ構造
+     * =============================================================================
+     *
+     * 【なぜ工程を分解した石垣構造が必要か】
+     * 塗装現場の段取りは「乾燥時間」だけでは表現できない。
+     * 前処理→マスキング→塗装→焼付乾燥→検査梱包 という複数工程が、
+     * それぞれ異なる設備・人員を縫うように連続して流れる。
+     *
+     * この構造を Google スプレッドシート上の「石垣（不変の参照データ）」として
+     * 正しく設計しておくことで、GAS や Apps Script が受注1行の入力から
+     * 全工程のタイムラインを自動逆算できる（クイックウィン）。
+     *
+     * 【将来 Gemini（AI）への活用】
+     * steps 配列は LLM が理解しやすい構造化データ。
+     * - ボトルネック工程の特定（「乾燥炉が逼迫している」）
+     * - 自然言語での段取り提案（「明日のAライン、前処理から順に組んで」）
+     * - 遅延リスク予測・設備競合の最適化
+     * といった拡張に、そのままコンテキストとして食わせられる。
+     * =============================================================================
+     */
+    const DEFAULT_EQUIPMENT = {
+      '前処理': '脱脂・前処理槽',
+      'マスキング': 'マスキングブース',
+      '塗装': '第1塗装ブース',
+      '焼付乾燥': '乾燥炉',
+      '検査梱包': '検査・梱包ライン',
+    };
+
+    const STEP_DEFINITIONS = [
+      { name: '前処理', key: 'prep' },
+      { name: 'マスキング', key: 'mask' },
+      { name: '塗装', key: 'paint' },
+      { name: '焼付乾燥', key: 'dry' },
+      { name: '検査梱包', key: 'inspect' },
+    ];
+
+    let masterData = [
+      {
+        product: '自動車部品（バンパー）', paintType: 'ウレタン', line: 'Aライン',
+        note: '2コート必須。下処理にプライマーS-200を使用。湿度70%超は乾燥延長+2h', recipeKey: 'bumper-urethane',
+        steps: [
+          { name: '前処理', hours: 0.3, taktMin: 20, equipment: '脱脂・前処理槽' },
+          { name: 'マスキング', hours: 0.3, taktMin: 45, equipment: 'マスキングブース' },
+          { name: '塗装', hours: 0.2, taktMin: 25, equipment: '第1塗装ブース' },
+          { name: '焼付乾燥', hours: 6.0, taktMin: 0, equipment: '乾燥炉A' },
+          { name: '検査梱包', hours: 0.15, taktMin: 15, equipment: '検査・梱包ライン' },
+        ],
+      },
+      {
+        product: '自動車部品（バンパー）', paintType: 'メラミン', line: 'Aライン',
+        note: 'メラミンは温度管理厳守。焼付炉25℃以上', recipeKey: 'bumper-melamine',
+        steps: [
+          { name: '前処理', hours: 0.25, taktMin: 18, equipment: '脱脂・前処理槽' },
+          { name: 'マスキング', hours: 0.25, taktMin: 35, equipment: 'マスキングブース' },
+          { name: '塗装', hours: 0.2, taktMin: 22, equipment: '第1塗装ブース' },
+          { name: '焼付乾燥', hours: 4.0, taktMin: 0, equipment: '焼付炉B' },
+          { name: '検査梱包', hours: 0.15, taktMin: 12, equipment: '検査・梱包ライン' },
+        ],
+      },
+      {
+        product: '建材パネル（外壁）', paintType: '粉体', line: 'Bライン',
+        note: '粉体は静電塗装。膜厚60-80μmが理想', recipeKey: 'panel-powder',
+        steps: [
+          { name: '前処理', hours: 0.2, taktMin: 12, equipment: 'サンドブラスト室' },
+          { name: 'マスキング', hours: 0, taktMin: 0, equipment: '-' },
+          { name: '塗装', hours: 0.15, taktMin: 8, equipment: '粉体塗装ブース' },
+          { name: '焼付乾燥', hours: 2.0, taktMin: 0, equipment: '粉体焼付炉' },
+          { name: '検査梱包', hours: 0.1, taktMin: 10, equipment: '検査・梱包ライン' },
+        ],
+      },
+      {
+        product: '建材パネル（外壁）', paintType: 'ウレタン', line: 'Bライン',
+        note: '外壁用はUV耐性グレード必須', recipeKey: 'panel-urethane',
+        steps: [
+          { name: '前処理', hours: 0.25, taktMin: 15, equipment: '脱脂・前処理槽' },
+          { name: 'マスキング', hours: 0.15, taktMin: 20, equipment: 'マスキングブース' },
+          { name: '塗装', hours: 0.2, taktMin: 18, equipment: '第2塗装ブース' },
+          { name: '焼付乾燥', hours: 5.0, taktMin: 0, equipment: '乾燥炉B' },
+          { name: '検査梱包', hours: 0.15, taktMin: 12, equipment: '検査・梱包ライン' },
+        ],
+      },
+      {
+        product: '金属フレーム（構造物）', paintType: 'エポキシ', line: 'Cライン',
+        note: 'サンドブラスト後24h以内に塗装開始。錆止めPrimer-E必須', recipeKey: 'frame-epoxy',
+        steps: [
+          { name: '前処理', hours: 0.5, taktMin: 35, equipment: 'サンドブラスト室' },
+          { name: 'マスキング', hours: 0, taktMin: 0, equipment: '-' },
+          { name: '塗装', hours: 0.3, taktMin: 40, equipment: '大型塗装ブース' },
+          { name: '焼付乾燥', hours: 8.0, taktMin: 0, equipment: '大型乾燥炉' },
+          { name: '検査梱包', hours: 0.2, taktMin: 20, equipment: '検査・梱包ライン' },
+        ],
+      },
+      {
+        product: '金属フレーム（構造物）', paintType: '粉体', line: 'Cライン',
+        note: '大型品は吊り下げ2点支持。粉体回収率85%以上', recipeKey: 'frame-powder',
+        steps: [
+          { name: '前処理', hours: 0.4, taktMin: 25, equipment: 'サンドブラスト室' },
+          { name: 'マスキング', hours: 0, taktMin: 0, equipment: '-' },
+          { name: '塗装', hours: 0.2, taktMin: 15, equipment: '粉体塗装ブース' },
+          { name: '焼付乾燥', hours: 3.0, taktMin: 0, equipment: '粉体焼付炉' },
+          { name: '検査梱包', hours: 0.15, taktMin: 15, equipment: '検査・梱包ライン' },
+        ],
+      },
+      {
+        product: '電子機器筐体', paintType: '粉体', line: 'Dライン',
+        note: '小物専用ライン。静電気対策マット必須', recipeKey: 'enclosure-powder',
+        steps: [
+          { name: '前処理', hours: 0.15, taktMin: 6, equipment: '小物前処理槽' },
+          { name: 'マスキング', hours: 0, taktMin: 0, equipment: '-' },
+          { name: '塗装', hours: 0.1, taktMin: 5, equipment: '小物粉体ブース' },
+          { name: '焼付乾燥', hours: 1.5, taktMin: 0, equipment: '小物焼付炉' },
+          { name: '検査梱包', hours: 0.1, taktMin: 5, equipment: '小物検査台' },
+        ],
+      },
+      {
+        product: '電子機器筐体', paintType: 'ウレタン', line: 'Dライン',
+        note: '筐体内部はマスキング必須。端子部保護テープ使用', recipeKey: 'enclosure-urethane',
+        steps: [
+          { name: '前処理', hours: 0.2, taktMin: 10, equipment: '小物前処理槽' },
+          { name: 'マスキング', hours: 0.25, taktMin: 30, equipment: '精密マスキング台' },
+          { name: '塗装', hours: 0.15, taktMin: 12, equipment: '小物塗装ブース' },
+          { name: '焼付乾燥', hours: 3.0, taktMin: 0, equipment: '小物乾燥炉' },
+          { name: '検査梱包', hours: 0.1, taktMin: 8, equipment: '小物検査台' },
+        ],
+      },
+      {
+        product: '家具部品（木製）', paintType: 'メラミン', line: 'Aライン',
+        note: '木目調は2回スプレー。サンディング400番→600番', recipeKey: 'furniture-melamine',
+        steps: [
+          { name: '前処理', hours: 0.4, taktMin: 30, equipment: 'サンディングライン' },
+          { name: 'マスキング', hours: 0.15, taktMin: 18, equipment: 'マスキングブース' },
+          { name: '塗装', hours: 0.2, taktMin: 20, equipment: '第1塗装ブース' },
+          { name: '焼付乾燥', hours: 4.0, taktMin: 0, equipment: '焼付炉B' },
+          { name: '検査梱包', hours: 0.15, taktMin: 15, equipment: '検査・梱包ライン' },
+        ],
+      },
+      {
+        product: '家具部品（木製）', paintType: 'ウレタン', line: 'Aライン',
+        note: 'クリアコート3回。研磨は800番以降', recipeKey: 'furniture-urethane',
+        steps: [
+          { name: '前処理', hours: 0.5, taktMin: 35, equipment: 'サンディングライン' },
+          { name: 'マスキング', hours: 0.15, taktMin: 18, equipment: 'マスキングブース' },
+          { name: '塗装', hours: 0.2, taktMin: 22, equipment: '第1塗装ブース' },
+          { name: '焼付乾燥', hours: 5.0, taktMin: 0, equipment: '乾燥炉A' },
+          { name: '検査梱包', hours: 0.2, taktMin: 18, equipment: '検査・梱包ライン' },
+        ],
+      },
+    ];
+
+    const recipeDetails = {
+      'bumper-urethane': {
+        folder: '自動車部品_バンパー_ウレタン',
+        photos: [
+          { src: 'https://picsum.photos/seed/bumper1/400/300', label: '2025/11 施工例 #1' },
+          { src: 'https://picsum.photos/seed/bumper2/400/300', label: '2025/11 施工例 #2' },
+          { src: 'https://picsum.photos/seed/bumper3/400/300', label: '膜厚測定写真' },
+        ],
+        specs: { '膜厚': '80-100 μm', '焼付温度': '60℃ × 30分', 'プライマー': 'S-200（下処理）', 'コート数': '2コート' },
+        comment: '石垣さんメモ: バンパー角部はエッジカバー必須。2コート目は1コート目完全乾燥後（最低4h）に施工。湿度が高い日は乾燥室使用推奨。'
+      },
+      'bumper-melamine': {
+        folder: '自動車部品_バンパー_メラミン',
+        photos: [
+          { src: 'https://picsum.photos/seed/melamine1/400/300', label: '2025/10 施工例' },
+          { src: 'https://picsum.photos/seed/melamine2/400/300', label: '色見本比較' },
+          { src: 'https://picsum.photos/seed/melamine3/400/300', label: '焼付後確認' },
+        ],
+        specs: { '膜厚': '40-60 μm', '焼付温度': '140℃ × 20分', 'プライマー': 'M-100', 'コート数': '1コート' },
+        comment: '石垣さんメモ: メラミン焼付は炉温140℃厳守。温度不足だと硬度不足になる。'
+      },
+      'panel-powder': {
+        folder: '建材パネル_粉体',
+        photos: [
+          { src: 'https://picsum.photos/seed/panel1/400/300', label: '2025/12 外壁パネル' },
+          { src: 'https://picsum.photos/seed/panel2/400/300', label: '粉体塗装中' },
+          { src: 'https://picsum.photos/seed/panel3/400/300', label: '完成品' },
+        ],
+        specs: { '膜厚': '60-80 μm', '焼付温度': '180℃ × 15分', '粉体銘柄': 'PP-G500', 'コート数': '1コート' },
+        comment: '石垣さんメモ: 粉体は静電電圧60kV。パネル裏面も必ず塗装（錆防止）。'
+      },
+      'panel-urethane': {
+        folder: '建材パネル_ウレタン',
+        photos: [
+          { src: 'https://picsum.photos/seed/pu1/400/300', label: '2025/09 施工' },
+          { src: 'https://picsum.photos/seed/pu2/400/300', label: 'UVテスト後' },
+        ],
+        specs: { '膜厚': '70-90 μm', '乾燥条件': '25℃ 自然乾燥', 'プライマー': 'U-Primer', 'コート数': '2コート' },
+        comment: '石垣さんメモ: 外壁用UVグレード必須。色褪せテスト済み品のみ使用。'
+      },
+      'frame-epoxy': {
+        folder: '金属フレーム_エポキシ',
+        photos: [
+          { src: 'https://picsum.photos/seed/epoxy1/400/300', label: '2025/08 構造物' },
+          { src: 'https://picsum.photos/seed/epoxy2/400/300', label: 'サンドブラスト後' },
+          { src: 'https://picsum.photos/seed/epoxy3/400/300', label: 'エポキシ塗装後' },
+        ],
+        specs: { '膜厚': '100-150 μm', '乾燥条件': '20℃ × 8h', 'プライマー': 'Primer-E', 'コート数': '2コート' },
+        comment: '石垣さんメモ: サンドブラスト後24h以内に塗装開始。放置すると再錆のリスク大。'
+      },
+      'frame-powder': {
+        folder: '金属フレーム_粉体',
+        photos: [
+          { src: 'https://picsum.photos/seed/fp1/400/300', label: '2025/07 大型品' },
+          { src: 'https://picsum.photos/seed/fp2/400/300', label: '吊り下げ状態' },
+        ],
+        specs: { '膜厚': '80-100 μm', '焼付温度': '200℃ × 20分', '粉体銘柄': 'PP-H800', 'コート数': '1コート' },
+        comment: '石垣さんメモ: 大型品は吊り下げ2点支持。重心位置に注意。'
+      },
+      'enclosure-powder': {
+        folder: '電子機器筐体_粉体',
+        photos: [
+          { src: 'https://picsum.photos/seed/enc1/400/300', label: '2025/12 小物' },
+          { src: 'https://picsum.photos/seed/enc2/400/300', label: 'マスキング状態' },
+        ],
+        specs: { '膜厚': '50-70 μm', '焼付温度': '160℃ × 10分', '粉体銘柄': 'PP-E200', 'コート数': '1コート' },
+        comment: '石垣さんメモ: 端子部は必ずマスキング。静電気対策マット使用。'
+      },
+      'enclosure-urethane': {
+        folder: '電子機器筐体_ウレタン',
+        photos: [
+          { src: 'https://picsum.photos/seed/eu1/400/300', label: '2025/11 筐体' },
+        ],
+        specs: { '膜厚': '60-80 μm', '乾燥条件': '25℃ 自然乾燥', 'プライマー': 'E-Primer', 'コート数': '2コート' },
+        comment: '石垣さんメモ: 筐体内部はマスキング必須。端子保護テープ使用。'
+      },
+      'furniture-melamine': {
+        folder: '家具部品_メラミン',
+        photos: [
+          { src: 'https://picsum.photos/seed/furn1/400/300', label: '2025/10 木目調' },
+          { src: 'https://picsum.photos/seed/furn2/400/300', label: 'サンディング後' },
+        ],
+        specs: { '膜厚': '30-50 μm', '焼付温度': '130℃ × 15分', 'プライマー': 'F-Base', 'コート数': '2コート' },
+        comment: '石垣さんメモ: 木目調は2回スプレー。400番→600番サンディング。'
+      },
+      'furniture-urethane': {
+        folder: '家具部品_ウレタン',
+        photos: [
+          { src: 'https://picsum.photos/seed/fu1/400/300', label: '2025/09 クリアコート' },
+          { src: 'https://picsum.photos/seed/fu2/400/300', label: '研磨後仕上げ' },
+        ],
+        specs: { '膜厚': '50-70 μm', '乾燥条件': '25℃ 自然乾燥', 'プライマー': 'F-Primer', 'コート数': '3コート（クリア）' },
+        comment: '石垣さんメモ: クリアコート3回。研磨は800番以降で鏡面仕上げ。'
+      },
+    };
+
+    let lineContactData = [
+      {
+        line: 'Aライン', name: '田中 太郎', mention: '@田中', channel: '#Aライン-塗装',
+        team: {
+          '前処理': { name: '中村 学', mention: '@中村' },
+          'マスキング': { name: '小林 由美', mention: '@小林' },
+          '塗装': { name: '田中 太郎', mention: '@田中' },
+          '検査梱包': { name: '渡辺 修', mention: '@渡辺' },
+        },
+      },
+      {
+        line: 'Bライン', name: '佐藤 花子', mention: '@佐藤', channel: '#Bライン-塗装',
+        team: {
+          '前処理': { name: '伊藤 誠', mention: '@伊藤' },
+          'マスキング': { name: '佐藤 花子', mention: '@佐藤' },
+          '塗装': { name: '松本 健', mention: '@松本' },
+          '検査梱包': { name: '木村 恵', mention: '@木村' },
+        },
+      },
+      {
+        line: 'Cライン', name: '鈴木 一郎', mention: '@鈴木', channel: '#Cライン-塗装',
+        team: {
+          '前処理': { name: '山本 剛', mention: '@山本' },
+          'マスキング': { name: '鈴木 一郎', mention: '@鈴木' },
+          '塗装': { name: '井上 大', mention: '@井上' },
+          '検査梱包': { name: '清水 明', mention: '@清水' },
+        },
+      },
+      {
+        line: 'Dライン', name: '高橋 美咲', mention: '@高橋', channel: '#Dライン-塗装',
+        team: {
+          '前処理': { name: '高橋 美咲', mention: '@高橋' },
+          'マスキング': { name: '森 優', mention: '@森' },
+          '塗装': { name: '池田 翔', mention: '@池田' },
+          '検査梱包': { name: '石井 奈々', mention: '@石井' },
+        },
+      },
+    ];
+
+    function getLineContact(line) {
+      return lineContactData.find(c => c.line === line) || { name: '担当者', mention: '@担当', channel: '-' };
+    }
+
+    function getStepWorker(line, stepName) {
+      if (stepName.includes('乾燥')) {
+        return { equipmentManaged: true, label: '炉管理' };
+      }
+      const lc = getLineContact(line);
+      const w = lc.team && lc.team[stepName];
+      return w ? w : { name: lc.name, mention: lc.mention };
+    }
+
+    function renderTeamChips(contact) {
+      if (!contact.team) return '';
+      const labels = { '前処理': '前', 'マスキング': 'ﾏｽ', '塗装': '塗', '検査梱包': '検' };
+      return `<div class="team-chips">` +
+        Object.entries(contact.team).map(([step, w]) =>
+          `<span class="team-chip" title="${step}">${labels[step] || step.slice(0, 2)}:${w.name.split(' ')[0]}</span>`
+        ).join('') +
+        `<span class="team-chip" title="焼付乾燥">乾:炉管理</span>` +
+        `</div>`;
+    }
+
+    let orderCounter = 1000;
+    let arrivalCounter = 0;
+    let orders = [];
+    let aiOptimizeEnabled = true;
+    let lastMetrics = null;
+
+    const WORK_START_H = 9;
+    const WORK_END_H = 18;
+    const PAINT_COLORS = ['ホワイト', 'ブラック', 'レッド', 'ブルー', 'シルバー', 'グリーン'];
+    const COLOR_CHIP_STYLES = {
+      'ホワイト': { bg: '#F1F3F4', text: '#202124', border: '#DADCE0' },
+      'ブラック': { bg: '#202124', text: '#FFFFFF', border: '#3C4043' },
+      'レッド':   { bg: '#D93025', text: '#FFFFFF', border: '#B31412' },
+      'ブルー':   { bg: '#1A73E8', text: '#FFFFFF', border: '#1557B0' },
+      'シルバー': { bg: '#BDC1C6', text: '#202124', border: '#9AA0A6' },
+      'グリーン': { bg: '#188038', text: '#FFFFFF', border: '#137333' },
+    };
+    const OVERLAP_MIN_QTY = 100;
+    const OVERLAP_TRANSFER = 50;
+
+    // ===== Utilities =====
+    function formatDateTime(d) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatDateTimeLocal(d) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function getLineClass(line) {
+      const classes = ['line-a', 'line-b', 'line-c', 'line-d'];
+      const idx = lineContactData.findIndex(c => c.line === line);
+      return classes[idx >= 0 ? idx % classes.length : 0];
+    }
+
+    function populateLineSelect() {
+      const select = document.getElementById('rcLine');
+      select.innerHTML = lineContactData.map(c =>
+        `<option value="${c.line}">${c.line}</option>`
+      ).join('');
+    }
+
+    function formatTimeShort(d) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatDateShort(d) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${formatTimeShort(d)}`;
+    }
+
+    function formatStepRange(start, end) {
+      const sameDay = start.toDateString() === end.toDateString();
+      return `${formatDateShort(start)} - ${sameDay ? formatTimeShort(end) : formatDateShort(end)}`;
+    }
+
+    function formatWorkerHtml(worker) {
+      if (worker.equipmentManaged) {
+        return `<span class="handover-furnace">(${worker.label})</span>`;
+      }
+      return `<span class="mention">${worker.mention}</span>`;
+    }
+
+    function isActiveStep(step) {
+      if (step.name.includes('乾燥')) return step.hours > 0;
+      return step.hours > 0 || (step.taktMin && step.taktMin > 0);
+    }
+
+    function stepDurationH(step, qty, setupFactor = 1) {
+      if (step.name.includes('乾燥')) return step.hours;
+      const setup = (step.hours || 0) * setupFactor;
+      const takt = step.taktMin || 0;
+      return setup + (qty / 50) * (takt / 60);
+    }
+
+    function estimateLeadHours(steps, qty = 50) {
+      return steps.filter(isActiveStep).reduce((sum, s) => sum + stepDurationH(s, qty), 0);
+    }
+
+    function clampToWorkStart(d) {
+      const result = new Date(d);
+      const h = result.getHours() + result.getMinutes() / 60;
+      if (h >= WORK_END_H) {
+        result.setDate(result.getDate() + 1);
+        result.setHours(WORK_START_H, 0, 0, 0);
+      } else if (h < WORK_START_H) {
+        result.setHours(WORK_START_H, 0, 0, 0);
+      }
+      return result;
+    }
+
+    function fitWorkWindow(earliest, durH) {
+      const maxDur = WORK_END_H - WORK_START_H;
+      const actualDur = Math.min(durH, maxDur);
+      let start = clampToWorkStart(new Date(earliest));
+
+      for (let guard = 0; guard < 365; guard++) {
+        const endOfDay = new Date(start);
+        endOfDay.setHours(WORK_END_H, 0, 0, 0);
+        if (start.getTime() + actualDur * 3600000 <= endOfDay.getTime()) {
+          const end = new Date(start.getTime() + actualDur * 3600000);
+          return { start, end, durationH: actualDur };
+        }
+        start.setDate(start.getDate() + 1);
+        start.setHours(WORK_START_H, 0, 0, 0);
+      }
+      const end = new Date(start.getTime() + actualDur * 3600000);
+      return { start, end, durationH: actualDur };
+    }
+
+    function getResourceKey(line, step) {
+      if (step.name.includes('乾燥')) return `eq::${step.equipment}`;
+      const worker = getStepWorker(line, step.name);
+      return `${line}::${worker.name}`;
+    }
+
+    function getTotalHours(steps) {
+      return estimateLeadHours(steps, 50);
+    }
+
+    function getStepShortName(name) {
+      const map = { '前処理': '前処理', 'マスキング': 'ﾏｽｷﾝｸﾞ', '塗装': '塗装', '焼付乾燥': '乾燥', '検査梱包': '検査' };
+      return map[name] || name;
+    }
+
+    function getStepBadgeClass(name) {
+      const map = {
+        '前処理': 'bg-slate-100 text-slate-700',
+        'マスキング': 'bg-amber-50 text-amber-700',
+        '塗装': 'bg-emerald-50 text-emerald-700',
+        '焼付乾燥': 'bg-blue-50 text-blue-700',
+        '検査梱包': 'bg-violet-50 text-violet-700',
+      };
+      return map[name] || 'bg-gray-100 text-gray-700';
+    }
+
+    function buildStepsFromForm(prep, mask, paint, dry, inspect, taktPrep, taktMask, taktPaint, taktInspect) {
+      return [
+        { name: '前処理', hours: prep, taktMin: taktPrep || 0, equipment: DEFAULT_EQUIPMENT['前処理'] },
+        { name: 'マスキング', hours: mask, taktMin: taktMask || 0, equipment: DEFAULT_EQUIPMENT['マスキング'] },
+        { name: '塗装', hours: paint, taktMin: taktPaint || 0, equipment: DEFAULT_EQUIPMENT['塗装'] },
+        { name: '焼付乾燥', hours: dry, taktMin: 0, equipment: DEFAULT_EQUIPMENT['焼付乾燥'] },
+        { name: '検査梱包', hours: inspect, taktMin: taktInspect || 0, equipment: DEFAULT_EQUIPMENT['検査梱包'] },
+      ];
+    }
+
+    /*
+     * ===== AI最適化スケジューラ =====
+     *
+     * planSchedule → optimizeSequence（同種・同色グループ化）
+     *              → scheduleOrderInto（段取り短縮 + 先行流動オーバーラップ）
+     *
+     * 段取り係数（塗装工程のみ）:
+     *   直前ジョブと塗装タイプ+色が一致 → 0（スキップ）
+     *   どちらか一方一致 → 0.5（半減）
+     *   不一致 → 1.0
+     *
+     * 先行流動: qty>=100 の人手→人手連結で、前工程の最初50個分完了時点から着手
+     * 炉（焼付乾燥）: 塗装ロット全数完了後にバッチ投入（オーバーラップ対象外）
+     */
+
+    function isLaborStep(name) {
+      return !name.includes('乾燥');
+    }
+
+    /** 段取りグループ化: 直前ジョブとの一致度で段取り係数を決定 */
+    function calcSetupFactor(prev, order, optimize) {
+      if (!optimize || !prev) return 1;
+      const sameType = prev.paintType === order.paintType;
+      const sameColor = prev.color === order.color;
+      if (sameType && sameColor) return 0;
+      if (sameType || sameColor) return 0.5;
+      return 1;
+    }
+
+    /** 投入順序最適化: ライン→塗装タイプ→色→到着順で安定ソート */
+    function optimizeSequence(list) {
+      return [...list].sort((a, b) => {
+        if (a.line !== b.line) return a.line.localeCompare(b.line, 'ja');
+        if (a.paintType !== b.paintType) return a.paintType.localeCompare(b.paintType, 'ja');
+        if (a.color !== b.color) return a.color.localeCompare(b.color, 'ja');
+        return a.arrivalSeq - b.arrivalSeq;
+      });
+    }
+
+    /** ナイーブ計画: 受注到着順（比較用） */
+    function naiveSequence(list) {
+      return [...list].sort((a, b) => a.arrivalSeq - b.arrivalSeq);
+    }
+
+    /** 単一受注を資源カレンダーへ配置 */
+    function scheduleOrderInto(order, master, ctx) {
+      const { cal, carryover, optimize } = ctx;
+      const { steps } = master;
+      const { qty, line, paintType, color, startDate } = order;
+      const desiredStart = new Date(startDate);
+
+      let prevStepEnd = new Date(desiredStart);
+      let prevStepStart = null;
+      let prevStepDef = null;
+      let prevSetupFactor = 1;
+      let totalHours = 0;
+      let setupSavedH = 0;
+      let overlapCount = 0;
+      const timeline = [];
+      const activeSteps = steps.filter(isActiveStep);
+
+      activeSteps.forEach(s => {
+        const isDry = s.name.includes('乾燥');
+        let sf = 1;
+
+        // --- 段取り短縮: 塗装ブースの直前ジョブと比較 ---
+        if (s.name === '塗装' && optimize) {
+          const paintResKey = getResourceKey(line, s);
+          const prev = carryover[paintResKey];
+          sf = calcSetupFactor(prev, order, optimize);
+          if (sf < 1 && prev) {
+            setupSavedH += (s.hours || 0) * (1 - sf);
+          }
+        }
+
+        const durationH = stepDurationH(s, qty, sf);
+        const resKey = getResourceKey(line, s);
+        const resFree = cal[resKey] ? new Date(cal[resKey]) : new Date(0);
+
+        // --- 着手可能時刻: 直列 or 先行流動オーバーラップ ---
+        let chainStart;
+        const prevIsLabor = prevStepDef && isLaborStep(prevStepDef.name);
+        const currIsLabor = isLaborStep(s.name);
+        let usedOverlap = false;
+
+        if (optimize && qty >= OVERLAP_MIN_QTY && prevStepDef && prevIsLabor && currIsLabor) {
+          const batchQty = Math.min(OVERLAP_TRANSFER, qty);
+          const predSetup = (prevStepDef.hours || 0) * prevSetupFactor;
+          const predTakt = prevStepDef.taktMin || 0;
+          const firstBatchH = predSetup + (batchQty / 50) * (predTakt / 60);
+          const overlapStart = new Date(prevStepStart.getTime() + firstBatchH * 3600000);
+          chainStart = Math.max(overlapStart.getTime(), resFree.getTime(), desiredStart.getTime());
+          if (overlapStart.getTime() < prevStepEnd.getTime()) {
+            overlapCount++;
+            usedOverlap = true;
+          }
+        } else {
+          chainStart = Math.max(prevStepEnd.getTime(), resFree.getTime(), desiredStart.getTime());
+        }
+
+        let start, end, actualDur;
+        if (isDry) {
+          start = new Date(chainStart);
+          end = new Date(start.getTime() + durationH * 3600000);
+          actualDur = durationH;
+        } else {
+          ({ start, end, durationH: actualDur } = fitWorkWindow(chainStart, durationH));
+        }
+
+        cal[resKey] = end;
+
+        if (s.name === '塗装') {
+          carryover[resKey] = { paintType, color };
+        }
+
+        timeline.push({
+          ...s,
+          durationH: actualDur,
+          start,
+          end,
+          setupFactor: sf,
+          overlap: usedOverlap,
+          setupSkipped: sf === 0,
+          setupReduced: sf === 0.5,
+        });
+
+        prevStepEnd = end;
+        prevStepStart = start;
+        prevStepDef = s;
+        prevSetupFactor = sf;
+        totalHours += actualDur;
+      });
+
+      return { timeline, endDate: prevStepEnd, totalHours, planMeta: { setupSavedH, overlapCount } };
+    }
+
+    /** 全受注バッチ計画 */
+    function planSchedule(orderList, { optimize }) {
+      const cal = {};
+      const carryover = {};
+      const ctx = { cal, carryover, optimize };
+      const sorted = optimize ? optimizeSequence(orderList) : naiveSequence(orderList);
+
+      let globalStart = null;
+      let globalEnd = null;
+      let totalSetupSavedH = 0;
+      let totalOverlapCount = 0;
+
+      const planned = sorted.map(order => {
+        const master = findMaster(order.product, order.paintType);
+        if (!master) return { ...order };
+
+        const result = scheduleOrderInto(order, master, ctx);
+        if (!globalStart || order.startDate < globalStart) globalStart = new Date(order.startDate);
+        if (!globalEnd || result.endDate > globalEnd) globalEnd = result.endDate;
+        totalSetupSavedH += result.planMeta.setupSavedH;
+        totalOverlapCount += result.planMeta.overlapCount;
+
+        return {
+          ...order,
+          timeline: result.timeline,
+          endDate: result.endDate,
+          totalHours: result.totalHours,
+          planMeta: result.planMeta,
+        };
+      });
+
+      const makespanH = globalStart && globalEnd ? (globalEnd - globalStart) / 3600000 : 0;
+      return {
+        orders: planned,
+        metrics: { makespanH, setupSavedH: totalSetupSavedH, overlapCount: totalOverlapCount },
+      };
+    }
+
+    /** 全受注を再計画し、ナイーブ vs AI最適化のメトリクスを保存 */
+    function replanAll() {
+      if (orders.length === 0) {
+        lastMetrics = null;
+        renderOrderGrid();
+        renderGantt();
+        updateAiSummary();
+        return;
+      }
+
+      const snapshots = orders.map(o => ({ ...o, startDate: new Date(o.startDate) }));
+      const naiveResult = planSchedule(snapshots, { optimize: false });
+      const optimizedResult = planSchedule(snapshots, { optimize: true });
+      const activeResult = aiOptimizeEnabled ? optimizedResult : naiveResult;
+
+      const resultMap = new Map(activeResult.orders.map(o => [o.id, o]));
+      orders.forEach(o => {
+        const planned = resultMap.get(o.id);
+        if (planned) {
+          o.timeline = planned.timeline;
+          o.endDate = planned.endDate;
+          o.totalHours = planned.totalHours;
+          o.planMeta = planned.planMeta;
+        }
+      });
+
+      lastMetrics = { naive: naiveResult.metrics, optimized: optimizedResult.metrics };
+      renderOrderGrid();
+      renderGantt();
+      updateAiSummary();
+    }
+
+    function updateAiSummary() {
+      const el = document.getElementById('aiSummary');
+      if (!el) return;
+      if (!lastMetrics) {
+        el.textContent = '';
+        return;
+      }
+      const { naive, optimized } = lastMetrics;
+      if (aiOptimizeEnabled) {
+        const saved = naive.makespanH - optimized.makespanH;
+        const pct = naive.makespanH > 0 ? ((saved / naive.makespanH) * 100).toFixed(1) : '0.0';
+        el.innerHTML = `メイクスパン: ${naive.makespanH.toFixed(1)}h → <strong>${optimized.makespanH.toFixed(1)}h</strong> (${saved.toFixed(1)}h / ${pct}%短縮) ｜ 段取り削減: ${optimized.setupSavedH.toFixed(2)}h ｜ オーバーラップ: ${optimized.overlapCount}件`;
+      } else {
+        el.textContent = `受注順・段取りフル・直列モード（メイクスパン ${naive.makespanH.toFixed(1)}h）— トグルONでAI最適化を有効化`;
+      }
+    }
+
+    function renderColorChip(color) {
+      if (!color || color === '-') {
+        return `<span class="color-chip color-chip-default">-</span>`;
+      }
+      const style = COLOR_CHIP_STYLES[color];
+      if (style) {
+        return `<span class="color-chip" style="background:${style.bg};color:${style.text};border-color:${style.border}">${color}</span>`;
+      }
+      const bg = '#9AA0A6';
+      return `<span class="color-chip" style="background:${bg};color:#FFFFFF;border-color:#80868B">${color}</span>`;
+    }
+
+    /** 後方互換: 単体計算が必要な場合は planSchedule 経由 */
+    function calcSchedule(startDate, steps, qty, line, orderCtx) {
+      const order = orderCtx || {
+        product: '', paintType: '', color: '', qty, line,
+        startDate: new Date(startDate), arrivalSeq: 0,
+      };
+      const master = { steps, line };
+      const result = scheduleOrderInto(order, master, { cal: {}, carryover: {}, optimize: false });
+      return result;
+    }
+
+    function renderTimelineCell(timeline) {
+      if (!timeline || timeline.length === 0) return '-';
+      return `<div class="inline-flex flex-wrap items-center gap-1 py-1">` +
+        timeline.map((step, i) => {
+          const badge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap ${getStepBadgeClass(step.name)}" title="設備: ${step.equipment} / 実工数: ${step.durationH.toFixed(2)}h">${getStepShortName(step.name)} ${formatTimeShort(step.start)}</span>`;
+          const arrow = i < timeline.length - 1 ? `<span class="text-gray-400 text-xs select-none">➔</span>` : '';
+          return badge + arrow;
+        }).join('') +
+        `</div>`;
+    }
+
+    function renderMasterStepsMini(steps) {
+      return `<div class="inline-flex flex-wrap items-center gap-1">` +
+        STEP_DEFINITIONS.map(def => {
+          const step = steps.find(s => s.name === def.name);
+          if (!step || !isActiveStep(step)) return '';
+          if (step.name.includes('乾燥')) {
+            return `<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-medium ${getStepBadgeClass(step.name)}" title="${step.equipment}: バッチ${step.hours}h">${getStepShortName(step.name)} ${step.hours}h</span>`;
+          }
+          const tip = `${step.equipment} / 段取り${step.hours}h / 50個=${step.taktMin || 0}分`;
+          return `<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-medium ${getStepBadgeClass(step.name)}" title="${tip}">${getStepShortName(step.name)} ${step.hours}h</span>`;
+        }).join('') +
+        `</div>`;
+    }
+
+    function renderTaktMini(steps) {
+      const labels = { '前処理': '前', 'マスキング': 'ﾏｽ', '塗装': '塗', '焼付乾燥': '乾', '検査梱包': '検' };
+      return `<div class="inline-flex flex-wrap items-center gap-1">` +
+        STEP_DEFINITIONS.map(def => {
+          const step = steps.find(s => s.name === def.name);
+          if (!step || !isActiveStep(step)) return '';
+          if (step.name.includes('乾燥')) {
+            return `<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] bg-blue-50 text-blue-700" title="炉バッチ">${labels[def.name]}${step.hours}h</span>`;
+          }
+          return `<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] bg-gray-50 text-gray-700" title="50個あたり">${labels[def.name]}${step.taktMin || 0}m</span>`;
+        }).join('') +
+        `</div>`;
+    }
+
+    function findMaster(product, paintType) {
+      return masterData.find(m => m.product === product && m.paintType === paintType);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3500);
+    }
+
+    const GANTT_PX_PER_HOUR = 48;
+    const GANTT_STEP_ORDER = { '前処理': 0, 'マスキング': 1, '塗装': 2, '焼付乾燥': 3, '検査梱包': 4 };
+
+    function buildGanttModel() {
+      const rowMap = new Map();
+      let minTime = null;
+      let maxTime = null;
+
+      orders.forEach(order => {
+        if (!order.timeline) return;
+        order.timeline.forEach(step => {
+          const worker = getStepWorker(order.line, step.name);
+          let rowKey, label, sublabel, stepOrder, isFurnace;
+
+          if (worker.equipmentManaged) {
+            rowKey = `${order.line}::eq::${step.equipment}`;
+            label = step.equipment;
+            sublabel = '炉管理';
+            stepOrder = GANTT_STEP_ORDER[step.name] ?? 3;
+            isFurnace = true;
+          } else {
+            rowKey = `${order.line}::${worker.name}`;
+            label = worker.name;
+            sublabel = worker.mention;
+            stepOrder = GANTT_STEP_ORDER[step.name] ?? 99;
+            isFurnace = false;
+          }
+
+          if (!rowMap.has(rowKey)) {
+            rowMap.set(rowKey, { line: order.line, label, sublabel, stepOrder, isFurnace, tasks: [] });
+          }
+          rowMap.get(rowKey).tasks.push({
+            start: new Date(step.start),
+            end: new Date(step.end),
+            durationH: step.durationH,
+            stepName: step.name,
+            equipment: step.equipment,
+            orderId: order.id,
+            product: order.product,
+            paintType: order.paintType,
+            color: order.color,
+            line: order.line,
+            worker,
+            setupSkipped: step.setupSkipped,
+            setupReduced: step.setupReduced,
+            overlap: step.overlap,
+          });
+
+          if (!minTime || step.start < minTime) minTime = new Date(step.start);
+          if (!maxTime || step.end > maxTime) maxTime = new Date(step.end);
+        });
+      });
+
+      if (minTime && maxTime) {
+        minTime = new Date(minTime);
+        minTime.setMinutes(0, 0, 0);
+        maxTime = new Date(maxTime);
+        maxTime.setHours(maxTime.getHours() + 1, 0, 0, 0);
+      }
+
+      const lineOrder = lineContactData.map(c => c.line);
+      const rows = [];
+      lineOrder.forEach(line => {
+        const lineRows = [...rowMap.entries()]
+          .filter(([, r]) => r.line === line)
+          .sort((a, b) => a[1].stepOrder - b[1].stepOrder || a[1].label.localeCompare(b[1].label, 'ja'));
+        if (lineRows.length === 0) return;
+        rows.push({ type: 'header', line });
+        lineRows.forEach(([, r]) => rows.push({ type: 'resource', ...r }));
+      });
+
+      return { rows, minTime, maxTime };
+    }
+
+    function renderNightBands(minTime, maxTime) {
+      const bands = [];
+      const cursor = new Date(minTime);
+      cursor.setHours(0, 0, 0, 0);
+      while (cursor <= maxTime) {
+        const nightStart = new Date(cursor);
+        nightStart.setHours(WORK_END_H, 0, 0, 0);
+        const nightEnd = new Date(cursor);
+        nightEnd.setDate(nightEnd.getDate() + 1);
+        nightEnd.setHours(WORK_START_H, 0, 0, 0);
+        if (nightEnd > minTime && nightStart < maxTime) {
+          const bandStart = Math.max(nightStart.getTime(), minTime.getTime());
+          const bandEnd = Math.min(nightEnd.getTime(), maxTime.getTime());
+          const left = ((bandStart - minTime) / 3600000) * GANTT_PX_PER_HOUR;
+          const width = ((bandEnd - bandStart) / 3600000) * GANTT_PX_PER_HOUR;
+          if (width > 0) {
+            bands.push(`<div class="gantt-night-band" style="left:${left}px;width:${width}px"></div>`);
+          }
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return bands.join('');
+    }
+
+    function renderGanttAxis(minTime, maxTime, trackWidth) {
+      const ticks = [];
+      const cursor = new Date(minTime);
+      let lastDay = '';
+      while (cursor <= maxTime) {
+        const left = ((cursor - minTime) / 3600000) * GANTT_PX_PER_HOUR;
+        const dayKey = cursor.toDateString();
+        const isDayStart = dayKey !== lastDay;
+        const pad = n => String(n).padStart(2, '0');
+        const label = isDayStart
+          ? `${pad(cursor.getMonth() + 1)}/${pad(cursor.getDate())} ${pad(cursor.getHours())}:00`
+          : `${pad(cursor.getHours())}:00`;
+        ticks.push(`<div class="gantt-tick${isDayStart ? ' gantt-tick-day' : ''}" style="left:${left}px">${label}</div>`);
+        lastDay = dayKey;
+        cursor.setHours(cursor.getHours() + 1);
+      }
+      return `
+        <div class="gantt-axis-row">
+          <div class="gantt-axis-label">
+            <span class="material-symbols-outlined" style="font-size:16px">schedule</span>
+            担当者 / 時間軸
+          </div>
+          <div class="gantt-axis-track" style="width:${trackWidth}px">${renderNightBands(minTime, maxTime)}${ticks.join('')}</div>
+        </div>
+      `;
+    }
+
+    function renderGanttNowMarker(minTime, maxTime, trackWidth) {
+      const now = new Date();
+      if (now < minTime || now > maxTime) return '';
+      const left = ((now - minTime) / 3600000) * GANTT_PX_PER_HOUR;
+      return `<div class="gantt-now" style="left:${left}px"><span class="gantt-now-label">現在</span></div>`;
+    }
+
+    function renderGantt() {
+      const container = document.getElementById('ganttSheet');
+      if (!container) return;
+
+      if (orders.length === 0) {
+        container.innerHTML = '<div class="gantt-empty">受注データがありません。受注入力シートでスケジュールを確定してください。</div>';
+        return;
+      }
+
+      const { rows, minTime, maxTime } = buildGanttModel();
+      if (!minTime || !maxTime || rows.length === 0) {
+        container.innerHTML = '<div class="gantt-empty">工程データがありません。</div>';
+        return;
+      }
+
+      const totalHours = (maxTime - minTime) / 3600000;
+      const trackWidth = Math.ceil(totalHours * GANTT_PX_PER_HOUR);
+      const nowMarker = renderGanttNowMarker(minTime, maxTime, trackWidth);
+      const nightBands = renderNightBands(minTime, maxTime);
+
+      const bodyRows = rows.map(row => {
+        if (row.type === 'header') {
+          return `
+            <div class="gantt-row">
+              <div class="gantt-line-head"><span class="line-badge ${getLineClass(row.line)}">${row.line}</span></div>
+              <div class="gantt-line-head-track" style="width:${trackWidth}px"></div>
+            </div>
+          `;
+        }
+
+        const bars = row.tasks.map(task => {
+          const left = ((task.start - minTime) / 3600000) * GANTT_PX_PER_HOUR;
+          const width = Math.max(task.durationH * GANTT_PX_PER_HOUR, 4);
+          const workerLabel = task.worker.equipmentManaged ? '(炉管理)' : task.worker.mention;
+          const tooltipParts = [
+            task.line,
+            `ORD-${task.orderId}`,
+            `${task.product} / ${task.paintType} / ${task.color || ''}`,
+            task.stepName,
+            formatStepRange(task.start, task.end),
+            `担当: ${workerLabel}`,
+            `設備: ${task.equipment}`,
+          ];
+          if (task.setupSkipped) tooltipParts.push('段取りスキップ（同種・同色）');
+          if (task.setupReduced) tooltipParts.push('段取り半減（部分一致）');
+          if (task.overlap) tooltipParts.push('先行流動オーバーラップ');
+          const tooltip = tooltipParts.join(' / ');
+          let badge = '';
+          if (task.setupSkipped) badge = '<span class="gantt-bar-badge">段取りｽｷｯﾌﾟ</span>';
+          else if (task.setupReduced) badge = '<span class="gantt-bar-badge">段取り半減</span>';
+          else if (task.overlap) badge = '<span class="gantt-bar-badge">先行流動</span>';
+          const barText = width >= 60 ? `${getStepShortName(task.stepName)} ORD-${task.orderId}` : (width >= 28 ? getStepShortName(task.stepName) : '');
+          return `<div class="gantt-bar ${getStepBadgeClass(task.stepName)}" style="left:${left}px;width:${width}px" title="${tooltip}">${barText}${badge}</div>`;
+        }).join('');
+
+        return `
+          <div class="gantt-row">
+            <div class="gantt-row-label">
+              <span class="worker-name">${row.label}</span>
+              <span class="worker-sub">${row.sublabel}</span>
+            </div>
+            <div class="gantt-track" style="width:${trackWidth}px">
+              ${nightBands}
+              ${nowMarker}
+              ${bars}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="gantt-wrap">
+          ${renderGanttAxis(minTime, maxTime, trackWidth)}
+          ${bodyRows}
+        </div>
+      `;
+    }
+
+    // ===== Render Contact Sheet =====
+    function renderContactSheet() {
+      document.getElementById('lineContactBody').innerHTML = lineContactData.map((c, i) => `
+        <tr>
+          <td class="row-num">${i + 1}</td>
+          <td><span class="line-badge ${getLineClass(c.line)}">${c.line}</span></td>
+          <td>${c.name}${renderTeamChips(c)}</td>
+          <td class="mention-cell">${c.mention}</td>
+          <td>${c.channel}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('productAssignBody').innerHTML = masterData.map((m, i) => {
+        const contact = getLineContact(m.line);
+        return `
+          <tr>
+            <td class="row-num">${i + 1}</td>
+            <td>${m.product}</td>
+            <td>${m.paintType}</td>
+            <td><span class="line-badge ${getLineClass(m.line)}">${m.line}</span></td>
+            <td>${contact.name}</td>
+            <td class="mention-cell">${contact.mention}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ===== Contact Add =====
+    function resetContactAddForm() {
+      document.getElementById('caLine').value = '';
+      document.getElementById('caName').value = '';
+      document.getElementById('caMention').value = '';
+      document.getElementById('caChannel').value = '';
+    }
+
+    function openContactAddModal() {
+      resetContactAddForm();
+      document.getElementById('contactAddModal').classList.add('open');
+    }
+
+    function closeContactAddModal() {
+      document.getElementById('contactAddModal').classList.remove('open');
+    }
+
+    function buildDefaultChannel(line) {
+      return `#${line.replace(/\s+/g, '')}-塗装`;
+    }
+
+    function addContact(formData) {
+      const { line, name, mention, channel } = formData;
+
+      if (!line || !name || !mention) {
+        showToast('ライン名・担当者名・Chatメンションは必須です');
+        return false;
+      }
+      if (lineContactData.some(c => c.line === line)) {
+        showToast(`「${line}」は既に登録されています`);
+        return false;
+      }
+
+      lineContactData.push({
+        line,
+        name,
+        mention: mention.startsWith('@') ? mention : `@${mention}`,
+        channel: channel || buildDefaultChannel(line),
+      });
+
+      renderContactSheet();
+      populateLineSelect();
+      renderGantt();
+      closeContactAddModal();
+      switchSheet('contact');
+      showToast(`担当者を追加しました — ${line}: ${name}`);
+      return true;
+    }
+
+    function handleContactAddSave() {
+      addContact({
+        line: document.getElementById('caLine').value.trim(),
+        name: document.getElementById('caName').value.trim(),
+        mention: document.getElementById('caMention').value.trim(),
+        channel: document.getElementById('caChannel').value.trim(),
+      });
+    }
+
+    // ===== Render Master Sheet =====
+    function renderMasterSheet() {
+      const tbody = document.getElementById('masterBody');
+      tbody.innerHTML = masterData.map((m, i) => `
+        <tr>
+          <td class="row-num">${i + 1}</td>
+          <td>${m.product}</td>
+          <td>${m.paintType}</td>
+          <td>${renderMasterStepsMini(m.steps)}</td>
+          <td>${renderTaktMini(m.steps)}</td>
+          <td class="dry-time">${estimateLeadHours(m.steps, 50).toFixed(1)} h</td>
+          <td><span class="line-badge ${getLineClass(m.line)}">${m.line}</span></td>
+          <td class="master-note">${m.note}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ===== Render Order Grid =====
+    function renderOrderGrid(highlightId) {
+      const tbody = document.getElementById('orderBody');
+      tbody.innerHTML = orders.map((o, i) => `
+        <tr class="${o.id === highlightId ? 'new-row' : ''}">
+          <td class="row-num">${i + 2}</td>
+          <td>ORD-${o.id}</td>
+          <td>${o.product}</td>
+          <td>${o.paintType}</td>
+          <td>${renderColorChip(o.color)}</td>
+          <td>${o.qty}</td>
+          <td><span class="line-badge ${getLineClass(o.line)}">${o.line}</span></td>
+          <td>${formatDateTime(o.startDate)}</td>
+          <td class="timeline-cell">${renderTimelineCell(o.timeline)}</td>
+          <td class="complete-date">${o.endDate ? formatDateTime(o.endDate) : '-'}</td>
+          <td>
+            <button class="btn-recipe" data-recipe="${o.recipeKey}">
+              <span class="material-symbols-outlined">folder_open</span>
+              レシピフォルダへ
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.btn-recipe').forEach(btn => {
+        btn.addEventListener('click', () => openDriveModal(btn.dataset.recipe));
+      });
+    }
+
+    // ===== Add Order =====
+    function addOrder(product, paintType, qty, startDate, isDemo, color) {
+      const master = findMaster(product, paintType);
+      if (!master) {
+        showToast('マスタに該当する製品×塗装タイプが見つかりません');
+        return null;
+      }
+
+      orderCounter++;
+      arrivalCounter++;
+
+      const order = {
+        id: orderCounter,
+        product,
+        paintType,
+        color: color || PAINT_COLORS[0],
+        qty,
+        line: master.line,
+        startDate: new Date(startDate),
+        recipeKey: master.recipeKey,
+        arrivalSeq: arrivalCounter,
+        timeline: [],
+        endDate: null,
+        totalHours: 0,
+      };
+
+      orders.unshift(order);
+      replanAll();
+
+      if (!isDemo) {
+        sendChatNotification(order);
+        showToast(`ORD-${order.id} 工程スケジュール確定 — ${master.line} へ通知送信`);
+      }
+      return order;
+    }
+
+    function buildChatCardBody(order) {
+      if (!order.timeline || order.timeline.length === 0) {
+        return `<strong>【工程ハンドオーバー】</strong> ORD-${order.id}<br>工程データがありません。`;
+      }
+
+      const first = order.timeline[0];
+      const firstWorker = getStepWorker(order.line, first.name);
+
+      const rows = order.timeline.map(s => {
+        const w = getStepWorker(order.line, s.name);
+        return `<div class="handover-row">
+          <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-medium whitespace-nowrap ${getStepBadgeClass(s.name)}">${s.name}</span>
+          <span class="handover-time">${formatStepRange(s.start, s.end)}</span>
+          <span class="handover-worker">${formatWorkerHtml(w)}</span>
+        </div>`;
+      }).join('');
+
+      return `
+        <strong>【工程ハンドオーバー】</strong> ORD-${order.id}<br>
+        製品: ${order.product} / ${order.paintType}（${order.qty}個）→ <span class="line-badge ${getLineClass(order.line)}" style="font-size:11px">${order.line}</span>
+        <div class="handover-now">▶ まずは【${first.name}】からスタート（${formatDateShort(first.start)} 開始） 担当: ${formatWorkerHtml(firstWorker)}</div>
+        <div class="handover">${rows}</div>
+        <div class="handover-end">完了予定: <strong>${formatDateShort(order.endDate)}</strong> ／ 詳細レシピはドライブをご確認ください。</div>
+      `;
+    }
+
+    // ===== Chat Notification =====
+    function sendChatNotification(order) {
+      const now = new Date();
+      const empty = document.getElementById('chatEmpty');
+      if (empty) empty.remove();
+
+      const card = document.createElement('div');
+      card.className = 'chat-card';
+      card.innerHTML = `
+        <div class="chat-card-header">
+          <div class="chat-bot-icon">G</div>
+          <span class="chat-bot-name">GAS 工程計画Bot</span>
+          <span class="chat-time">${formatDateTime(now)}</span>
+        </div>
+        <div class="chat-card-body">
+          ${buildChatCardBody(order)}
+        </div>
+        <div class="chat-card-footer">
+          <span class="material-symbols-outlined" style="font-size:12px">settings</span>
+          トリガー: onEdit → calcMultiStep() → doPost(Chat Webhook)
+        </div>
+      `;
+
+      const log = document.getElementById('chatLog');
+      log.insertBefore(card, log.firstChild);
+    }
+
+    // ===== Drive Modal =====
+    function openDriveModal(recipeKey) {
+      const recipe = recipeDetails[recipeKey];
+      if (!recipe) return;
+
+      document.getElementById('modalTitle').textContent = recipe.folder;
+      document.getElementById('modalFolder').textContent = recipe.folder;
+
+      document.getElementById('modalPhotos').innerHTML = recipe.photos.map(p => `
+        <div class="photo-item">
+          <img src="${p.src}" alt="${p.label}" loading="lazy"
+               onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22><rect fill=%22%23E8EAED%22 width=%22400%22 height=%22300%22/><text x=%22200%22 y=%22150%22 text-anchor=%22middle%22 fill=%22%235F6368%22 font-size=%2214%22>施工写真</text></svg>'">
+          <div class="photo-label">${p.label}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('modalRecipe').innerHTML = Object.entries(recipe.specs).map(([k, v]) =>
+        `<tr><td>${k}</td><td><strong>${v}</strong></td></tr>`
+      ).join('');
+
+      document.getElementById('modalComment').textContent = recipe.comment;
+      document.getElementById('driveModal').classList.add('open');
+    }
+
+    function closeDriveModal() {
+      document.getElementById('driveModal').classList.remove('open');
+    }
+
+    const PLACEHOLDER_PHOTO = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect fill='%23E8EAED' width='400' height='300'/><text x='200' y='150' text-anchor='middle' fill='%235F6368' font-size='14'>施工写真</text></svg>";
+
+    // ===== Recipe Create =====
+    function generateRecipeKey(product, paintType) {
+      let base = `${product}-${paintType}`
+        .normalize('NFKC')
+        .replace(/[\s（）()・、。／/]/g, '-')
+        .replace(/[^a-zA-Z0-9\u3040-\u309f\u30a0-\u30ff\u4e00-\u9faf-]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '')
+        .toLowerCase();
+
+      if (!base || base.length < 2) {
+        base = 'recipe-' + Date.now();
+      }
+
+      let key = base;
+      let n = 2;
+      while (recipeDetails[key] || masterData.some(m => m.recipeKey === key)) {
+        key = `${base}-${n++}`;
+      }
+      return key;
+    }
+
+    function isDuplicateMaster(product, paintType) {
+      return masterData.some(m => m.product === product && m.paintType === paintType);
+    }
+
+    function resetRecipeCreateForm() {
+      document.getElementById('rcProduct').value = '';
+      document.getElementById('rcPaintType').value = '';
+      document.getElementById('rcStepPrep').value = '0.3';
+      document.getElementById('rcTaktPrep').value = '20';
+      document.getElementById('rcStepMask').value = '0';
+      document.getElementById('rcTaktMask').value = '30';
+      document.getElementById('rcStepPaint').value = '0.2';
+      document.getElementById('rcTaktPaint').value = '25';
+      document.getElementById('rcStepDry').value = '4.0';
+      document.getElementById('rcStepInspect').value = '0.15';
+      document.getElementById('rcTaktInspect').value = '15';
+      populateLineSelect();
+      document.getElementById('rcNote').value = '';
+      document.getElementById('rcFolder').value = '';
+      document.getElementById('rcSpecThickness').value = '';
+      document.getElementById('rcSpecTemp').value = '';
+      document.getElementById('rcSpecPrimer').value = '';
+      document.getElementById('rcSpecCoats').value = '';
+      document.getElementById('rcComment').value = '';
+      document.getElementById('rcPhoto1').value = '';
+      document.getElementById('rcPhoto2').value = '';
+      document.getElementById('rcPhoto3').value = '';
+    }
+
+    function openRecipeCreateModal() {
+      resetRecipeCreateForm();
+      populateLineSelect();
+      document.getElementById('recipeCreateModal').classList.add('open');
+    }
+
+    function closeRecipeCreateModal() {
+      document.getElementById('recipeCreateModal').classList.remove('open');
+    }
+
+    function buildDefaultFolderName(product, paintType) {
+      return `${product}_${paintType}`.replace(/[（）()]/g, '').replace(/\s+/g, '_');
+    }
+
+    function createRecipe(formData) {
+      const { product, paintType, steps, line, note, folder, specs, comment, photoUrls } = formData;
+
+      if (!product || !paintType) {
+        showToast('製品種別と塗装タイプは必須です');
+        return false;
+      }
+      const requiredSteps = steps.filter(s => s.name !== 'マスキング');
+      if (requiredSteps.some(s => !s.hours || s.hours <= 0)) {
+        showToast('前処理・塗装・焼付乾燥・検査梱包の時間を正しく入力してください');
+        return false;
+      }
+      if (!line) {
+        showToast('推奨ラインを選択してください');
+        return false;
+      }
+      if (isDuplicateMaster(product, paintType)) {
+        showToast('同じ製品種別×塗装タイプの組み合わせが既に登録されています');
+        return false;
+      }
+
+      const recipeKey = generateRecipeKey(product, paintType);
+      const folderName = folder || buildDefaultFolderName(product, paintType);
+
+      masterData.push({
+        product,
+        paintType,
+        steps,
+        line,
+        note: note || '',
+        recipeKey,
+      });
+
+      const photos = photoUrls
+        .filter(url => url.trim())
+        .map((url, i) => ({ src: url.trim(), label: `施工例 #${i + 1}` }));
+
+      if (photos.length === 0) {
+        photos.push({ src: PLACEHOLDER_PHOTO, label: '施工写真（未登録）' });
+      }
+
+      const specEntries = Object.entries(specs).filter(([, v]) => v && v.trim());
+      recipeDetails[recipeKey] = {
+        folder: folderName,
+        photos,
+        specs: specEntries.length > 0
+          ? Object.fromEntries(specEntries)
+          : { '備考': '詳細条件は追記予定' },
+        comment: comment || `石垣さんメモ: ${product} / ${paintType} のレシピを新規登録しました。`,
+      };
+
+      renderMasterSheet();
+      renderContactSheet();
+      populateFormSelects();
+      closeRecipeCreateModal();
+      switchSheet('master');
+      showToast(`レシピを登録しました — ${product} × ${paintType}`);
+      return true;
+    }
+
+    function handleRecipeCreateSave() {
+      const photoUrls = [
+        document.getElementById('rcPhoto1').value,
+        document.getElementById('rcPhoto2').value,
+        document.getElementById('rcPhoto3').value,
+      ];
+
+      createRecipe({
+        product: document.getElementById('rcProduct').value.trim(),
+        paintType: document.getElementById('rcPaintType').value.trim(),
+        steps: buildStepsFromForm(
+          parseFloat(document.getElementById('rcStepPrep').value) || 0,
+          parseFloat(document.getElementById('rcStepMask').value) || 0,
+          parseFloat(document.getElementById('rcStepPaint').value) || 0,
+          parseFloat(document.getElementById('rcStepDry').value) || 0,
+          parseFloat(document.getElementById('rcStepInspect').value) || 0,
+          parseFloat(document.getElementById('rcTaktPrep').value) || 0,
+          parseFloat(document.getElementById('rcTaktMask').value) || 0,
+          parseFloat(document.getElementById('rcTaktPaint').value) || 0,
+          parseFloat(document.getElementById('rcTaktInspect').value) || 0,
+        ),
+        line: document.getElementById('rcLine').value,
+        note: document.getElementById('rcNote').value.trim(),
+        folder: document.getElementById('rcFolder').value.trim(),
+        specs: {
+          '膜厚': document.getElementById('rcSpecThickness').value.trim(),
+          '焼付温度 / 乾燥条件': document.getElementById('rcSpecTemp').value.trim(),
+          'プライマー': document.getElementById('rcSpecPrimer').value.trim(),
+          'コート数': document.getElementById('rcSpecCoats').value.trim(),
+        },
+        comment: document.getElementById('rcComment').value.trim(),
+        photoUrls,
+      });
+    }
+
+    // ===== Tab Switching =====
+    function switchSheet(sheet) {
+      const isOrder = sheet === 'order';
+      const isMaster = sheet === 'master';
+      const isContact = sheet === 'contact';
+      const isGantt = sheet === 'gantt';
+
+      document.getElementById('orderGrid').classList.toggle('hidden', !isOrder);
+      document.getElementById('masterGrid').classList.toggle('hidden', !isMaster);
+      document.getElementById('contactSheet').classList.toggle('hidden', !isContact);
+      document.getElementById('ganttSheet').classList.toggle('hidden', !isGantt);
+      document.getElementById('inputPanel').classList.toggle('hidden', !isOrder);
+      document.getElementById('masterInfo').classList.toggle('hidden', !isMaster);
+      document.getElementById('contactInfo').classList.toggle('hidden', !isContact);
+      document.getElementById('ganttInfo').classList.toggle('hidden', !isGantt);
+      document.getElementById('btnQuickAdd').classList.toggle('hidden', !isOrder);
+      document.getElementById('btnCreateRecipe').classList.toggle('hidden', !isMaster);
+      document.getElementById('btnAddContact').classList.toggle('hidden', !isContact);
+
+      document.querySelectorAll('.sheet-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.sheet === sheet);
+      });
+
+      if (isGantt) renderGantt();
+    }
+
+    // ===== Populate Form Selects =====
+    function updatePaintTypeSelect() {
+      const product = document.getElementById('inputProduct').value;
+      const paintSelect = document.getElementById('inputPaintType');
+      const currentPaint = paintSelect.value;
+      const types = masterData.filter(m => m.product === product).map(m => m.paintType);
+      paintSelect.innerHTML = types.map(t => `<option value="${t}">${t}</option>`).join('');
+      if (types.includes(currentPaint)) paintSelect.value = currentPaint;
+    }
+
+    function populateColorSelect() {
+      const select = document.getElementById('inputColor');
+      select.innerHTML = PAINT_COLORS.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    function populateFormSelects() {
+      const products = [...new Set(masterData.map(m => m.product))];
+      const productSelect = document.getElementById('inputProduct');
+      const currentProduct = productSelect.value;
+      productSelect.innerHTML = products.map(p => `<option value="${p}">${p}</option>`).join('');
+      if (products.includes(currentProduct)) productSelect.value = currentProduct;
+      populateColorSelect();
+      updatePaintTypeSelect();
+    }
+
+    // ===== Init Demo Data =====
+    function initDemoData() {
+      arrivalCounter = 0;
+      orders = [];
+      orderCounter = 1000;
+      const now = new Date();
+      now.setMinutes(0, 0, 0);
+
+      // 色・塗装タイプを意図的にバラけさせ、AIグループ化の効果が見えるデモ
+      const demos = [
+        { product: '自動車部品（バンパー）', paintType: 'ウレタン', qty: 100, color: 'ホワイト' },
+        { product: '建材パネル（外壁）', paintType: '粉体', qty: 200, color: 'シルバー' },
+        { product: '自動車部品（バンパー）', paintType: 'メラミン', qty: 80, color: 'ブラック' },
+        { product: '自動車部品（バンパー）', paintType: 'ウレタン', qty: 120, color: 'ホワイト' },
+        { product: '家具部品（木製）', paintType: 'メラミン', qty: 60, color: 'レッド' },
+        { product: '家具部品（木製）', paintType: 'ウレタン', qty: 50, color: 'レッド' },
+        { product: '自動車部品（バンパー）', paintType: 'ウレタン', qty: 50, color: 'ブルー' },
+        { product: '自動車部品（バンパー）', paintType: 'メラミン', qty: 70, color: 'ブラック' },
+        { product: '建材パネル（外壁）', paintType: '粉体', qty: 150, color: 'シルバー' },
+        { product: '建材パネル（外壁）', paintType: 'ウレタン', qty: 100, color: 'グリーン' },
+        { product: '建材パネル（外壁）', paintType: '粉体', qty: 100, color: 'シルバー' },
+        { product: '建材パネル（外壁）', paintType: 'ウレタン', qty: 80, color: 'グリーン' },
+        { product: '金属フレーム（構造物）', paintType: 'エポキシ', qty: 30, color: 'シルバー' },
+        { product: '金属フレーム（構造物）', paintType: '粉体', qty: 45, color: 'シルバー' },
+        { product: '金属フレーム（構造物）', paintType: 'エポキシ', qty: 25, color: 'シルバー' },
+        { product: '金属フレーム（構造物）', paintType: '粉体', qty: 35, color: 'ブラック' },
+        { product: '電子機器筐体', paintType: '粉体', qty: 320, color: 'ホワイト' },
+        { product: '電子機器筐体', paintType: 'ウレタン', qty: 140, color: 'ブラック' },
+        { product: '電子機器筐体', paintType: '粉体', qty: 200, color: 'ホワイト' },
+        { product: '電子機器筐体', paintType: 'ウレタン', qty: 100, color: 'シルバー' },
+      ];
+
+      demos.forEach(d => {
+        const start = new Date(now);
+        start.setHours(WORK_START_H, 0, 0, 0);
+        const color = PAINT_COLORS.includes(d.color) ? d.color : PAINT_COLORS[demos.indexOf(d) % PAINT_COLORS.length];
+        addOrder(d.product, d.paintType, d.qty, start, true, color);
+      });
+
+      // Demo chat messages（直近のハンドオーバー通知）
+      const demoChats = [
+        { order: orders[0], time: new Date(now.getTime() - 15 * 60000) },
+        { order: orders[1], time: new Date(now.getTime() - 35 * 60000) },
+        { order: orders[3], time: new Date(now.getTime() - 60 * 60000) },
+        { order: orders[6], time: new Date(now.getTime() - 90 * 60000) },
+        { order: orders[10], time: new Date(now.getTime() - 120 * 60000) },
+        { order: orders[14], time: new Date(now.getTime() - 180 * 60000) },
+      ];
+
+      document.getElementById('chatEmpty').remove();
+      demoChats.forEach(({ order, time }) => {
+        if (!order) return;
+        const card = document.createElement('div');
+        card.className = 'chat-card';
+        card.innerHTML = `
+          <div class="chat-card-header">
+            <div class="chat-bot-icon">G</div>
+            <span class="chat-bot-name">GAS 工程計画Bot</span>
+            <span class="chat-time">${formatDateTime(time)}</span>
+          </div>
+          <div class="chat-card-body">
+            ${buildChatCardBody(order)}
+          </div>
+          <div class="chat-card-footer">
+            <span class="material-symbols-outlined" style="font-size:12px">settings</span>
+            トリガー: onEdit → calcMultiStep() → doPost(Chat Webhook)
+          </div>
+        `;
+        document.getElementById('chatLog').appendChild(card);
+      });
+    }
+
+    // ===== Event Listeners =====
+    document.querySelectorAll('.sheet-tab').forEach(tab => {
+      tab.addEventListener('click', () => switchSheet(tab.dataset.sheet));
+    });
+
+    document.getElementById('btnSubmit').addEventListener('click', () => {
+      const product = document.getElementById('inputProduct').value;
+      const paintType = document.getElementById('inputPaintType').value;
+      const qty = parseInt(document.getElementById('inputQty').value, 10);
+      const startVal = document.getElementById('inputStart').value;
+
+      if (!qty || qty < 1) { showToast('数量を正しく入力してください'); return; }
+      if (!startVal) { showToast('着手日時を入力してください'); return; }
+
+      addOrder(product, paintType, qty, new Date(startVal), false, document.getElementById('inputColor').value);
+    });
+
+    document.getElementById('aiOptimizeToggle').addEventListener('change', (e) => {
+      aiOptimizeEnabled = e.target.checked;
+      replanAll();
+      showToast(aiOptimizeEnabled ? 'AI最適化を有効化しました' : '受注順・段取りフル・直列モードに切替');
+    });
+
+    document.getElementById('btnQuickAdd').addEventListener('click', () => {
+      switchSheet('order');
+      document.getElementById('inputPanel').scrollIntoView({ behavior: 'smooth' });
+      showToast('受注情報を入力して「スケジュール確定」を押してください');
+    });
+
+    document.getElementById('btnCreateRecipe').addEventListener('click', openRecipeCreateModal);
+    document.getElementById('btnCreateRecipeBanner').addEventListener('click', openRecipeCreateModal);
+    document.getElementById('recipeCreateClose').addEventListener('click', closeRecipeCreateModal);
+    document.getElementById('recipeCreateCancel').addEventListener('click', closeRecipeCreateModal);
+    document.getElementById('recipeCreateSave').addEventListener('click', handleRecipeCreateSave);
+    document.getElementById('recipeCreateModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeRecipeCreateModal();
+    });
+
+    document.getElementById('btnAddContact').addEventListener('click', openContactAddModal);
+    document.getElementById('btnAddContactBanner').addEventListener('click', openContactAddModal);
+    document.getElementById('contactAddClose').addEventListener('click', closeContactAddModal);
+    document.getElementById('contactAddCancel').addEventListener('click', closeContactAddModal);
+    document.getElementById('contactAddSave').addEventListener('click', handleContactAddSave);
+    document.getElementById('contactAddModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeContactAddModal();
+    });
+
+    document.getElementById('modalClose').addEventListener('click', closeDriveModal);
+    document.getElementById('driveModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeDriveModal();
+    });
+
+    // ===== Init =====
+    (function init() {
+      renderMasterSheet();
+      renderContactSheet();
+      populateFormSelects();
+      populateLineSelect();
+      document.getElementById('inputProduct').onchange = updatePaintTypeSelect;
+
+      const now = new Date();
+      now.setMinutes(Math.ceil(now.getMinutes() / 30) * 30, 0, 0);
+      document.getElementById('inputStart').value = formatDateTimeLocal(now);
+
+      initDemoData();
+      updateAiSummary();
+    })();
+  </script>
+</body>
+</html>
