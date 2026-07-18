@@ -164,6 +164,16 @@ function submitNewOrder(data) {
     };
   }
 
+  var sync = syncPlanSheetsQuiet_();
+  if (!sync.ok) {
+    return {
+      ok: true,
+      orderId: orderId,
+      line: master.line,
+      message: orderId + ' を追加・再計算しましたが計画シート同期に失敗: ' + (sync.message || ''),
+    };
+  }
+
   return { ok: true, orderId: orderId, line: master.line };
 }
 
@@ -197,7 +207,7 @@ function recalcAllOrdersQuiet_() {
     return { ok: false, message: '有効な受注がありません' };
   }
 
-  var result = planScheduleAll(validOrders);
+  var result = planScheduleAll(validOrders, { optimize: false });
   var byId = {};
   for (var j = 0; j < result.orders.length; j++) {
     byId[String(result.orders[j].id)] = result.orders[j];

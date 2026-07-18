@@ -14,30 +14,65 @@ var ADJUST_STEP_SHORT = {
 };
 
 /**
+ * 受注入力を起点に工程調整シートを再描画（アラート・アクティブ切替なし）
+ * @returns {{ok:boolean, message?:string, sheet?:GoogleAppsScript.Spreadsheet.Sheet}}
+ */
+function refreshAdjustmentSheetQuiet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var orderSheet = ss.getSheetByName(SHEET_ORDER);
+  if (!orderSheet) {
+    return { ok: false, message: 'シート「' + SHEET_ORDER + '」が見つかりません。' };
+  }
+
+  var sourceOrders = readOrdersFromSheet();
+  if (sourceOrders.length === 0) {
+    return { ok: false, message: '受注がありません。' };
+  }
+
+  var working = buildAdjustWorkingOrders_(sourceOrders);
+  var planned = planScheduleByDesiredStart_(working.valid);
+  var model = buildAdjustRenderModel_(working, planned);
+  var sheet = getOrCreateSheet_(ss, SHEET_ADJUST);
+  renderAdjustSheet_(sheet, model);
+  return { ok: true, sheet: sheet };
+}
+
+/**
+ * 受注入力の現行予定で工程調整シート・工程ガントを静かに同期
+ * @returns {{ok:boolean, message?:string}}
+ */
+function syncPlanSheetsQuiet_() {
+  var errors = [];
+  try {
+    var adjust = refreshAdjustmentSheetQuiet_();
+    if (!adjust.ok) errors.push('工程調整: ' + (adjust.message || '失敗'));
+  } catch (e1) {
+    errors.push('工程調整: ' + (e1.message || String(e1)));
+  }
+  try {
+    var gantt = refreshGanttSheetQuiet_();
+    if (!gantt.ok) errors.push('工程ガント: ' + (gantt.message || '失敗'));
+  } catch (e2) {
+    errors.push('工程ガント: ' + (e2.message || String(e2)));
+  }
+  if (errors.length) {
+    return { ok: false, message: errors.join(' / ') };
+  }
+  return { ok: true };
+}
+
+/**
  * メニュー「工程管理 → 工程調整シートを作成・再読込」
  * 受注入力から作業コピーを作り、初回プレビューを描画する
  */
 function refreshAdjustmentSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var ui = SpreadsheetApp.getUi();
-  var orderSheet = ss.getSheetByName(SHEET_ORDER);
-  if (!orderSheet) {
-    ui.alert('シート「' + SHEET_ORDER + '」が見つかりません。先に初期セットアップを実行してください。');
+  var result = refreshAdjustmentSheetQuiet_();
+  if (!result.ok) {
+    ui.alert(result.message || '工程調整シートの更新に失敗しました。');
     return;
   }
-
-  var sourceOrders = readOrdersFromSheet();
-  if (sourceOrders.length === 0) {
-    ui.alert('受注がありません。先に受注を追加してください。');
-    return;
-  }
-
-  var working = buildAdjustWorkingOrders_(sourceOrders);
-  var planned = planScheduleByDesiredStart_(working.valid);
-  var model = buildAdjustRenderModel_(working, planned);
-
-  var sheet = getOrCreateSheet_(ss, SHEET_ADJUST);
-  renderAdjustSheet_(sheet, model);
 
   // 工程ガントも同時更新（受注入力の現行予定）。失敗しても調整シート更新は継続
   try {
@@ -46,7 +81,7 @@ function refreshAdjustmentSheet() {
     // 握りつぶし（二重アラート防止）
   }
 
-  ss.setActiveSheet(sheet);
+  ss.setActiveSheet(result.sheet);
   ui.alert(
     '工程調整シートを更新しました',
     '「計画開始時刻」を編集し、「調整をプレビュー」で詰め直しを確認できます。\n' +
@@ -88,7 +123,7 @@ function previewAdjustedSchedule() {
 
 /**
  * メニュー「工程管理 → 調整を適用」
- * 確認後、計画開始時刻と工程日時を受注入力へ一括反映（工程ガントは触らない）
+ * 確認後、計画開始時刻と工程日時を受注入力へ一括反映し、工程ガントも更新する
  */
 function applyAdjustedSchedule() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -157,14 +192,20 @@ function applyAdjustedSchedule() {
     orderSheet.getRange(badRow, ORDER_COL.STATUS).setNote(bad.statusMessage || '必須項目不足');
   }
 
-  // 既存の工程ガントは再描画しない
+  var ganttOk = true;
+  try {
+    var ganttResult = refreshGanttSheetQuiet_();
+    ganttOk = !!(ganttResult && ganttResult.ok);
+  } catch (e) {
+    ganttOk = false;
+  }
+
   ss.setActiveSheet(orderSheet);
-  ui.alert(
-    '適用完了',
-    working.valid.length + ' 件を受注入力へ反映しました。\n' +
-    '工程ガントを見る場合は「工程ガントチャート」を実行してください。',
-    ui.ButtonSet.OK
-  );
+  var doneMsg = working.valid.length + ' 件を受注入力へ反映しました。\n';
+  doneMsg += ganttOk
+    ? '工程ガントも同時に更新しました。'
+    : '工程ガントの自動更新に失敗しました。「工程ガントチャート」を再実行してください。';
+  ui.alert('適用完了', doneMsg, ui.ButtonSet.OK);
 }
 
 /**
@@ -448,6 +489,7 @@ function buildAdjustRenderModel_(working, planned) {
         status: p.error ? STATUS_ERROR : STATUS_DONE,
         statusMessage: p.error || delayMsg,
         delayInfo: p.delayInfo || null,
+        suggestTip: '',
       });
     }
   }
@@ -465,7 +507,22 @@ function buildAdjustRenderModel_(working, planned) {
       timeline: [],
       status: STATUS_ERROR,
       statusMessage: bad.statusMessage || '入力不備',
+      suggestTip: '',
     });
+  }
+
+  // 段取り改善提案（表示のみ。計画時刻は変更しない）
+  var setupTips = buildSetupSuggestionTips_(displayOrders);
+  for (var tipi = 0; tipi < displayOrders.length; tipi++) {
+    var tipOrder = displayOrders[tipi];
+    var tip = setupTips[String(tipOrder.id)];
+    if (!tip || tipOrder.status === STATUS_ERROR) continue;
+    tipOrder.suggestTip = tip;
+    if (tipOrder.statusMessage) {
+      tipOrder.statusMessage = tipOrder.statusMessage + '\n' + tip;
+    } else {
+      tipOrder.statusMessage = tip;
+    }
   }
 
   var minTime = null;
@@ -538,6 +595,83 @@ function buildAdjustRenderModel_(working, planned) {
 }
 
 /**
+ * 同一ライン内で計画開始順を見て、同塗装・同色を連続にした方が段取りが短くなる箇所へ提案文を付ける
+ * @param {Array} displayOrders
+ * @returns {Object.<string, string>} 受注No → 提案メッセージ
+ */
+function buildSetupSuggestionTips_(displayOrders) {
+  var byLine = {};
+  for (var i = 0; i < displayOrders.length; i++) {
+    var o = displayOrders[i];
+    if (o.status === STATUS_ERROR) continue;
+    if (!o.paintType || !o.color || !o.startDate) continue;
+    var line = o.line || '（ライン未定）';
+    if (!byLine[line]) byLine[line] = [];
+    byLine[line].push(o);
+  }
+
+  var tips = {};
+  function setTip_(id, message) {
+    var key = String(id);
+    if (!tips[key]) tips[key] = message;
+  }
+
+  var lineNames = Object.keys(byLine);
+  for (var li = 0; li < lineNames.length; li++) {
+    var list = byLine[lineNames[li]].slice();
+    list.sort(function (a, b) {
+      var ta = a.startDate.getTime();
+      var tb = b.startDate.getTime();
+      if (ta !== tb) return ta - tb;
+      return String(a.id).localeCompare(String(b.id), 'ja');
+    });
+    if (list.length < 2) continue;
+
+    for (var cur = 0; cur < list.length - 1; cur++) {
+      var curr = list[cur];
+      var next = list[cur + 1];
+      var sf = calcSetupFactor_(curr, next, true);
+      if (sf === 0) continue;
+
+      var perfectMatch = null;
+      for (var j = cur + 2; j < list.length; j++) {
+        if (list[j].paintType === curr.paintType && list[j].color === curr.color) {
+          perfectMatch = list[j];
+          break;
+        }
+      }
+      if (perfectMatch) {
+        setTip_(
+          curr.id,
+          '提案: 直後に同塗装・同色（' + curr.paintType + ' / ' + curr.color + '）を続けると塗装段取りを短縮できます'
+        );
+        setTip_(
+          perfectMatch.id,
+          '提案: ' + curr.id + ' の直後に配置すると同塗装・同色で塗装段取りを短縮できます'
+        );
+        continue;
+      }
+
+      if (sf < 1) continue;
+
+      var samePaintLater = null;
+      for (var k = cur + 2; k < list.length; k++) {
+        if (list[k].paintType === curr.paintType) {
+          samePaintLater = list[k];
+          break;
+        }
+      }
+      if (samePaintLater && next.paintType !== curr.paintType) {
+        var paintTip = '提案: 同ラインの' + curr.paintType + '塗装を連続にすると段取り短縮できます';
+        setTip_(curr.id, paintTip);
+        setTip_(samePaintLater.id, paintTip);
+      }
+    }
+  }
+  return tips;
+}
+
+/**
  * 調整シート全体を描画（配列一括書き込み）
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {{slots:Date[], rows:Array}} model
@@ -596,11 +730,12 @@ function renderAdjustSheet_(sheet, model) {
       }
     } else {
       var o = r.order;
-      var isDelayed = !!(o.delayInfo && o.statusMessage);
+      var isDelayed = !!o.delayInfo;
+      var hasTip = !!o.suggestTip;
       var statusText;
       if (o.status === STATUS_ERROR) {
         statusText = o.statusMessage ? (o.status + ': ' + o.statusMessage) : o.status;
-      } else if (isDelayed) {
+      } else if (o.statusMessage) {
         statusText = o.statusMessage;
       } else {
         statusText = o.status;
@@ -616,19 +751,28 @@ function renderAdjustSheet_(sheet, model) {
         o.endDate || '',
         statusText,
       ];
-      // 固定列背景
-      for (var fc = 0; fc < ADJUST_COL.LINE; fc++) {
-        rowBg.push('#FAFAFA');
-        rowFg.push('#202124');
+      // 固定列背景（色列は COLOR_MARKER_STYLES）
+      var colorStyle = COLOR_MARKER_STYLES[o.color] || { bg: '#FAFAFA', fg: '#202124' };
+      var fixedStyles = [
+        { bg: '#FAFAFA', fg: '#202124' }, // ID
+        { bg: '#FAFAFA', fg: '#202124' }, // PRODUCT
+        { bg: '#FAFAFA', fg: '#202124' }, // PAINT
+        { bg: colorStyle.bg, fg: colorStyle.fg }, // COLOR
+        { bg: '#FAFAFA', fg: '#202124' }, // QTY
+        { bg: '#FAFAFA', fg: '#202124' }, // LINE
+        { bg: ADJUST_START_EDIT_BG, fg: isDelayed ? '#D93025' : '#202124' }, // START
+        { bg: '#FAFAFA', fg: '#202124' }, // END
+        {
+          bg: isDelayed ? '#FCE8E6' : (hasTip ? '#E8F0FE' : '#FAFAFA'),
+          fg: isDelayed ? '#D93025' : (hasTip ? '#1967D2' : '#202124'),
+        }, // STATUS
+      ];
+      for (var fc = 0; fc < fixedStyles.length; fc++) {
+        rowBg.push(fixedStyles[fc].bg);
+        rowFg.push(fixedStyles[fc].fg);
       }
-      rowBg.push(ADJUST_START_EDIT_BG); // 計画開始
-      rowFg.push(isDelayed ? '#D93025' : '#202124');
-      rowBg.push('#FAFAFA'); // 完了予定
-      rowFg.push('#202124');
-      rowBg.push(isDelayed ? '#FCE8E6' : '#FAFAFA'); // 状態
-      rowFg.push(isDelayed ? '#D93025' : '#202124');
 
-      if (isDelayed) {
+      if (isDelayed || hasTip) {
         delayNotes.push({ row: sheetRow, note: o.statusMessage });
       }
 

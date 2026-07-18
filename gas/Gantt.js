@@ -381,8 +381,9 @@ function formatGanttDateTime_(d) {
  */
 function ganttBarLabel_(task) {
   var short = GANTT_STEP_SHORT[task.stepName] || task.stepName;
-  if (task.orderId) return short + ' ' + task.orderId;
-  return short;
+  var base = task.orderId ? (short + ' ' + task.orderId) : short;
+  if (task.done) return '✓ ' + base;
+  return base;
 }
 
 /**
@@ -391,7 +392,7 @@ function ganttBarLabel_(task) {
  * @returns {string}
  */
 function ganttTaskNote_(task) {
-  return [
+  var lines = [
     '受注No: ' + (task.orderId || '-'),
     '製品: ' + (task.product || '-'),
     '塗装: ' + (task.paintType || '-'),
@@ -399,7 +400,12 @@ function ganttTaskNote_(task) {
     '工程: ' + task.stepName,
     '時間: ' + formatGanttDateTime_(task.start) + ' 〜 ' + formatGanttDateTime_(task.end),
     '担当: ' + (task.workerLabel || '-'),
-  ].join('\n');
+  ];
+  if (task.done && task.doneAt) {
+    var at = task.doneAt instanceof Date ? formatGanttDateTime_(task.doneAt) : String(task.doneAt);
+    lines.push('完了: ' + at + '（LINE）');
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -421,6 +427,7 @@ function renderGanttToSheet_(gantt, model) {
   var backgrounds = [];
   var fontColors = [];
   var startMarkers = []; // {row, col, note} シート座標（1-based）
+  var doneMap = typeof loadDoneCompletionMap_ === 'function' ? loadDoneCompletionMap_() : {};
 
   // ヘッダー行
   var headerVals = ['リソース'];
@@ -462,7 +469,7 @@ function renderGanttToSheet_(gantt, model) {
         rowBg.push(nightFlags[c] ? GANTT_NIGHT_BG : '#FFFFFF');
         rowFg.push('#202124');
       }
-      fillGanttTaskArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, row.tasks || []);
+      fillGanttTaskArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, row.tasks || [], doneMap);
     }
 
     values.push(rowVals);
@@ -534,11 +541,20 @@ function renderGanttToSheet_(gantt, model) {
  * @param {number} sheetRow
  * @param {Date[]} slots
  * @param {Array} tasks
+ * @param {Object.<string, {at:*, userId:string}>} [doneMap]
  */
-function fillGanttTaskArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, tasks) {
+function fillGanttTaskArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, tasks, doneMap) {
+  doneMap = doneMap || {};
   for (var ti = 0; ti < tasks.length; ti++) {
     var task = tasks[ti];
-    var colors = GANTT_STEP_COLORS[task.stepName] || { bg: '#E8EAED', fg: '#3C4043' };
+    var doneInfo = doneMap[String(task.orderId) + '::' + String(task.stepName)];
+    if (doneInfo) {
+      task.done = true;
+      task.doneAt = doneInfo.at || null;
+    }
+    var colors = task.done
+      ? { bg: '#B7E1CD', fg: '#137333' }
+      : (GANTT_STEP_COLORS[task.stepName] || { bg: '#E8EAED', fg: '#3C4043' });
     var startMs = task.start.getTime();
     var endMs = task.end.getTime();
     var firstCol = -1;

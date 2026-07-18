@@ -6,11 +6,54 @@
 var WORK_START_H = 9;
 var WORK_END_H = 18;
 
+/** 先行流動: 数量がこれ以上なら人手工程間でオーバーラップ可能 */
+var OVERLAP_MIN_QTY = 100;
+/** 先行流動: 前工程の最初この個数ぶんが完了した時点から次工程着手可 */
+var OVERLAP_TRANSFER_QTY = 50;
+
+/**
+ * 旧「最適化 ON/OFF」用 DocumentProperties キー（未使用）。
+ * Apps Script に古い Scheduler が残っていても ReferenceError にならないよう定数だけ残す。
+ */
+var PROP_AI_OPTIMIZE = 'aiOptimizeEnabled';
+
 var SHEET_ORDER = '受注入力';
 var SHEET_MASTER = '職人暗黙知マスタ';
 var SHEET_CONTACT = '担当者マスタ';
 var SHEET_GANTT = '工程ガント';
 var SHEET_ADJUST = '工程調整シート';
+var SHEET_DONE_LOG = '工程完了ログ';
+
+/** Script Properties: LINE Messaging API */
+var PROP_LINE_CHANNEL_ACCESS_TOKEN = 'LINE_CHANNEL_ACCESS_TOKEN';
+var PROP_LINE_SPREADSHEET_ID = 'LINE_SPREADSHEET_ID';
+/** ライン送信先 userId の接頭辞（例: LINE_TARGET_Aライン） */
+var PROP_LINE_TARGET_PREFIX = 'LINE_TARGET_';
+/** ライン送信先の表示名（例: LINE_TARGET_NAME_Aライン） */
+var PROP_LINE_TARGET_NAME_PREFIX = 'LINE_TARGET_NAME_';
+/** 当日予定の最終送信日（yyyy-MM-dd）。再送確認用 */
+var PROP_LINE_LAST_PUSH_DATE = 'LINE_LAST_PUSH_DATE';
+
+/** 工程完了ログ列（1-based） */
+var DONE_LOG_COL = {
+  ORDER_ID: 1,
+  STEP: 2,
+  COMPLETED_AT: 3,
+  DISPLAY_NAME: 4,
+  LINE: 5,
+  USER_ID: 6,   // 内部用
+  EVENT_ID: 7,  // 内部用（二重防止）
+};
+
+var DONE_LOG_HEADERS = [
+  '受注No',
+  '工程',
+  '完了日時',
+  '返信者名',
+  'ライン',
+  '返信者ID',
+  'イベントID',
+];
 
 /** 工程調整シートの固定列（1-based） */
 var ADJUST_COL = {

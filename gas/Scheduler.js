@@ -1,9 +1,34 @@
 /**
- * 塗装スケジュール計算エンジン（ナイーブ版）
- * index.html の optimize:false 経路に対応
- * - 受注順・段取りフル・直列
- * - AI最適化（同色グループ化・段取り短縮・先行流動）は未実装
+ * 塗装スケジュール計算エンジン
+ * - 既定: 受注No順・段取りフル・直列
+ * - optimize:true は段取り改善提案の比較用（受注入力への自動適用はしない）
  */
+
+/**
+ * 互換用（常に false）。旧コードが呼んでも自動最適化は適用しない。
+ * @returns {boolean}
+ */
+function isAiOptimizeEnabled_() {
+  return false;
+}
+
+/**
+ * 互換用メニューハンドラ（自動適用は廃止）
+ */
+function setAiOptimizeEnabled() {
+  PropertiesService.getDocumentProperties().setProperty(PROP_AI_OPTIMIZE, 'false');
+  SpreadsheetApp.getUi().alert(
+    '最適化の自動適用は廃止されました。\n工程調整シートで計画開始時刻を調整し、状態列の段取り改善提案を参考にしてください。'
+  );
+}
+
+/**
+ * 互換用メニューハンドラ
+ */
+function setAiOptimizeDisabled() {
+  PropertiesService.getDocumentProperties().setProperty(PROP_AI_OPTIMIZE, 'false');
+  SpreadsheetApp.getUi().alert('最適化は常にOFFです。工程調整シートで調整してください。');
+}
 
 /**
  * 工程が有効か（段取り or タクト or 乾燥時間が正）
@@ -13,6 +38,15 @@
 function isActiveStep(step) {
   if (step.name.indexOf('乾燥') !== -1) return step.hours > 0;
   return step.hours > 0 || (step.taktMin && step.taktMin > 0);
+}
+
+/**
+ * 人手工程か（乾燥以外）
+ * @param {string} name
+ * @returns {boolean}
+ */
+function isLaborStep_(name) {
+  return name.indexOf('乾燥') === -1;
 }
 
 /**
@@ -74,34 +108,104 @@ function fitWorkWindow(earliest, durH) {
 }
 
 /**
- * 資源キー（ライン×作業者 or 設備）
+ * 資源キー（OFF/調整: ライン×工程名、最適化ON: ライン×担当者名）
  * @param {string} line
  * @param {{name:string, equipment:string}} step
+ * @param {boolean} [useWorkerKeys=false]
  * @returns {string}
  */
-function getResourceKey(line, step) {
+function getResourceKey(line, step, useWorkerKeys) {
   if (step.name.indexOf('乾燥') !== -1) {
     return 'eq::' + (step.equipment || '乾燥炉');
+  }
+  if (useWorkerKeys) {
+    var lc = getLineContact(line);
+    var w = lc.team && lc.team[step.name];
+    var workerName = (w && w.name) ? w.name : lc.name;
+    return line + '::' + workerName;
   }
   return line + '::' + step.name;
 }
 
 /**
- * 単一受注を資源カレンダーへ直列配置（ナイーブ版）
- * @param {{qty:number, line:string, startDate:Date}} order
- * @param {{steps:Array}} master
- * @param {{cal:Object}} ctx
- * @returns {{timeline:Array, endDate:Date, totalHours:number, delayInfo:Object|null}}
+ * 塗装段取り係数（最適化ON時のみ意味あり）
+ * @param {{paintType:string, color:string}|null} prev
+ * @param {{paintType:string, color:string}} order
+ * @param {boolean} optimize
+ * @returns {number}
  */
-function scheduleOrderNaive(order, master, ctx) {
+function calcSetupFactor_(prev, order, optimize) {
+  if (!optimize || !prev) return 1;
+  var sameType = prev.paintType === order.paintType;
+  var sameColor = prev.color === order.color;
+  if (sameType && sameColor) return 0;
+  if (sameType || sameColor) return 0.5;
+  return 1;
+}
+
+/**
+ * 最適化ONの投入順序: ライン→塗装タイプ→色→到着順
+ * @param {Array} list
+ * @returns {Array}
+ */
+function optimizeSequence_(list) {
+  return list.slice().sort(function (a, b) {
+    var lineA = String(a.line || '');
+    var lineB = String(b.line || '');
+    if (lineA !== lineB) return lineA.localeCompare(lineB, 'ja');
+    var paintA = String(a.paintType || '');
+    var paintB = String(b.paintType || '');
+    if (paintA !== paintB) return paintA.localeCompare(paintB, 'ja');
+    var colorA = String(a.color || '');
+    var colorB = String(b.color || '');
+    if (colorA !== colorB) return colorA.localeCompare(colorB, 'ja');
+    var seqA = a.arrivalSeq != null ? Number(a.arrivalSeq) : 0;
+    var seqB = b.arrivalSeq != null ? Number(b.arrivalSeq) : 0;
+    if (seqA !== seqB) return seqA - seqB;
+    return String(a.id || '').localeCompare(String(b.id || ''), 'ja');
+  });
+}
+
+/**
+ * ナイーブ順序: 受注No昇順（従来互換）
+ * @param {Array} list
+ * @returns {Array}
+ */
+function naiveSequenceById_(list) {
+  return list.slice().sort(function (a, b) {
+    var idA = String(a.id || '');
+    var idB = String(b.id || '');
+    if (idA < idB) return -1;
+    if (idA > idB) return 1;
+    return 0;
+  });
+}
+
+/**
+ * 単一受注を資源カレンダーへ配置
+ * @param {Object} order
+ * @param {{steps:Array}} master
+ * @param {{cal:Object, carryover:Object, optimize:boolean, useWorkerKeys:boolean}} ctx
+ * @returns {{timeline:Array, endDate:Date, totalHours:number, delayInfo:Object|null, planMeta:{setupSavedH:number, overlapCount:number}}}
+ */
+function scheduleOrderInto_(order, master, ctx) {
   var cal = ctx.cal;
+  var carryover = ctx.carryover || {};
+  var optimize = !!ctx.optimize;
+  var useWorkerKeys = !!ctx.useWorkerKeys;
+
   var steps = master.steps;
   var qty = order.qty;
   var line = order.line;
   var desiredStart = new Date(order.startDate.getTime());
 
   var prevStepEnd = new Date(desiredStart.getTime());
+  var prevStepStart = null;
+  var prevStepDef = null;
+  var prevSetupFactor = 1;
   var totalHours = 0;
+  var setupSavedH = 0;
+  var overlapCount = 0;
   var timeline = [];
   var activeSteps = steps.filter(isActiveStep);
   var delayInfo = null;
@@ -109,15 +213,40 @@ function scheduleOrderNaive(order, master, ctx) {
   for (var i = 0; i < activeSteps.length; i++) {
     var s = activeSteps[i];
     var isDry = s.name.indexOf('乾燥') !== -1;
-    var durationH = stepDurationH(s, qty, 1);
-    var resKey = getResourceKey(line, s);
+    var sf = 1;
+
+    if (s.name === '塗装' && optimize) {
+      var paintResKey = getResourceKey(line, s, useWorkerKeys);
+      var prev = carryover[paintResKey];
+      sf = calcSetupFactor_(prev, order, optimize);
+      if (sf < 1 && prev) {
+        setupSavedH += (s.hours || 0) * (1 - sf);
+      }
+    }
+
+    var durationH = stepDurationH(s, qty, sf);
+    var resKey = getResourceKey(line, s, useWorkerKeys);
     var resFree = cal[resKey] ? new Date(cal[resKey].getTime()) : new Date(0);
 
-    var chainStart = Math.max(
-      prevStepEnd.getTime(),
-      resFree.getTime(),
-      desiredStart.getTime()
-    );
+    var chainStart;
+    var usedOverlap = false;
+    var prevIsLabor = prevStepDef && isLaborStep_(prevStepDef.name);
+    var currIsLabor = isLaborStep_(s.name);
+
+    if (optimize && qty >= OVERLAP_MIN_QTY && prevStepDef && prevIsLabor && currIsLabor && prevStepStart) {
+      var batchQty = Math.min(OVERLAP_TRANSFER_QTY, qty);
+      var predSetup = (prevStepDef.hours || 0) * prevSetupFactor;
+      var predTakt = prevStepDef.taktMin || 0;
+      var firstBatchH = predSetup + (batchQty / 50) * (predTakt / 60);
+      var overlapStart = new Date(prevStepStart.getTime() + firstBatchH * 3600000);
+      chainStart = Math.max(overlapStart.getTime(), resFree.getTime(), desiredStart.getTime());
+      if (overlapStart.getTime() < prevStepEnd.getTime()) {
+        overlapCount++;
+        usedOverlap = true;
+      }
+    } else {
+      chainStart = Math.max(prevStepEnd.getTime(), resFree.getTime(), desiredStart.getTime());
+    }
 
     var start;
     var end;
@@ -134,7 +263,7 @@ function scheduleOrderNaive(order, master, ctx) {
       actualDur = fitted.durationH;
     }
 
-    // 先頭工程が希望開始より遅れた場合のみ原因を記録
+    // 先頭工程が希望開始より遅れた場合のみ原因を記録（工程調整シート向け）
     if (i === 0 && start.getTime() > desiredStart.getTime()) {
       if (resFree.getTime() > desiredStart.getTime()) {
         if (isDry) {
@@ -166,6 +295,10 @@ function scheduleOrderNaive(order, master, ctx) {
 
     cal[resKey] = end;
 
+    if (s.name === '塗装') {
+      carryover[resKey] = { paintType: order.paintType, color: order.color };
+    }
+
     timeline.push({
       name: s.name,
       hours: s.hours,
@@ -174,9 +307,16 @@ function scheduleOrderNaive(order, master, ctx) {
       durationH: actualDur,
       start: start,
       end: end,
+      setupFactor: sf,
+      overlap: usedOverlap,
+      setupSkipped: sf === 0,
+      setupReduced: sf === 0.5,
     });
 
     prevStepEnd = end;
+    prevStepStart = start;
+    prevStepDef = s;
+    prevSetupFactor = sf;
     totalHours += actualDur;
   }
 
@@ -185,56 +325,122 @@ function scheduleOrderNaive(order, master, ctx) {
     endDate: prevStepEnd,
     totalHours: totalHours,
     delayInfo: delayInfo,
+    planMeta: { setupSavedH: setupSavedH, overlapCount: overlapCount },
   };
 }
 
 /**
- * 全受注を受注No順でナイーブ計画
- * @param {Array} orderList
- * @returns {{orders:Array, metrics:{makespanH:number}}}
+ * 単一受注を資源カレンダーへ直列配置（ナイーブ版・工程調整用）
+ * @param {{qty:number, line:string, startDate:Date}} order
+ * @param {{steps:Array}} master
+ * @param {{cal:Object}} ctx
+ * @returns {{timeline:Array, endDate:Date, totalHours:number, delayInfo:Object|null}}
  */
-function planScheduleAll(orderList) {
-  var cal = {};
-  var ctx = { cal: cal };
-
-  var sorted = orderList.slice().sort(function (a, b) {
-    var idA = String(a.id || '');
-    var idB = String(b.id || '');
-    if (idA < idB) return -1;
-    if (idA > idB) return 1;
-    return 0;
+function scheduleOrderNaive(order, master, ctx) {
+  var result = scheduleOrderInto_(order, master, {
+    cal: ctx.cal,
+    carryover: ctx.carryover || {},
+    optimize: false,
+    useWorkerKeys: false,
   });
+  return {
+    timeline: result.timeline,
+    endDate: result.endDate,
+    totalHours: result.totalHours,
+    delayInfo: result.delayInfo,
+  };
+}
 
-  var globalStart = null;
-  var globalEnd = null;
+/**
+ * 全受注を計画
+ * @param {Array} orderList
+ * @param {{optimize?:boolean}|boolean} [options]
+ * @returns {{orders:Array, metrics:{makespanH:number, setupSavedH:number, overlapCount:number}, optimize:boolean}}
+ */
+function planScheduleAll(orderList, options) {
+  var optimize = false;
+  if (typeof options === 'boolean') {
+    optimize = options;
+  } else if (options && options.optimize) {
+    optimize = true;
+  }
 
-  var planned = sorted.map(function (order) {
+  var cal = {};
+  var carryover = {};
+  var ctx = {
+    cal: cal,
+    carryover: carryover,
+    optimize: optimize,
+    useWorkerKeys: optimize,
+  };
+
+  // 最適化ON: ライン確定のため先にマスタから line を付与してからソート
+  var prepared = [];
+  for (var i = 0; i < orderList.length; i++) {
+    var order = orderList[i];
     var master = findMaster(order.product, order.paintType);
     if (!master) {
-      return Object.assign({}, order, {
+      prepared.push(Object.assign({}, order, {
         error: 'マスタ未登録: ' + order.product + ' / ' + order.paintType,
         timeline: [],
         endDate: null,
         totalHours: 0,
-      });
+        planMeta: { setupSavedH: 0, overlapCount: 0 },
+        _ready: false,
+      }));
+    } else {
+      prepared.push(Object.assign({}, order, {
+        line: master.line,
+        _master: master,
+        _ready: true,
+      }));
     }
+  }
 
-    var enriched = Object.assign({}, order, { line: master.line });
-    var result = scheduleOrderNaive(enriched, master, ctx);
+  var ready = [];
+  var failed = [];
+  for (var p = 0; p < prepared.length; p++) {
+    if (prepared[p]._ready) ready.push(prepared[p]);
+    else failed.push(prepared[p]);
+  }
 
-    if (!globalStart || enriched.startDate < globalStart) {
-      globalStart = new Date(enriched.startDate.getTime());
+  var sorted = optimize ? optimizeSequence_(ready) : naiveSequenceById_(ready);
+
+  var globalStart = null;
+  var globalEnd = null;
+  var totalSetupSavedH = 0;
+  var totalOverlapCount = 0;
+
+  var plannedReady = sorted.map(function (ord) {
+    var result = scheduleOrderInto_(ord, ord._master, ctx);
+
+    if (!globalStart || ord.startDate < globalStart) {
+      globalStart = new Date(ord.startDate.getTime());
     }
     if (!globalEnd || result.endDate > globalEnd) {
       globalEnd = result.endDate;
     }
+    totalSetupSavedH += result.planMeta.setupSavedH;
+    totalOverlapCount += result.planMeta.overlapCount;
 
-    return Object.assign({}, enriched, {
+    var out = Object.assign({}, ord, {
       timeline: result.timeline,
       endDate: result.endDate,
       totalHours: result.totalHours,
       error: null,
+      delayInfo: result.delayInfo,
+      planMeta: result.planMeta,
     });
+    delete out._master;
+    delete out._ready;
+    return out;
+  });
+
+  var plannedFailed = failed.map(function (f) {
+    var out = Object.assign({}, f);
+    delete out._master;
+    delete out._ready;
+    return out;
   });
 
   var makespanH = 0;
@@ -243,7 +449,12 @@ function planScheduleAll(orderList) {
   }
 
   return {
-    orders: planned,
-    metrics: { makespanH: makespanH },
+    orders: plannedReady.concat(plannedFailed),
+    metrics: {
+      makespanH: makespanH,
+      setupSavedH: totalSetupSavedH,
+      overlapCount: totalOverlapCount,
+    },
+    optimize: optimize,
   };
 }
