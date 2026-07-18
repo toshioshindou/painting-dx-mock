@@ -43,7 +43,7 @@ function setupSpreadsheet() {
 
   var confirm = ui.alert(
     '初期セットアップ',
-    '3シート（受注入力 / 職人暗黙知マスタ / 担当者マスタ）を作成・ヘッダー設定します。\n' +
+    'シート（受注入力 / 職人暗黙知マスタ / 担当者マスタ / 工程ガント / 工程調整シート）を作成・ヘッダー設定します。\n' +
     '既存の同名シートの内容はクリアされます。続行しますか？',
     ui.ButtonSet.YES_NO
   );
@@ -53,10 +53,20 @@ function setupSpreadsheet() {
   var orderSheet = getOrCreateSheet_(ss, SHEET_ORDER);
   var masterSheet = getOrCreateSheet_(ss, SHEET_MASTER);
   var contactSheet = getOrCreateSheet_(ss, SHEET_CONTACT);
+  var ganttSheet = getOrCreateSheet_(ss, SHEET_GANTT);
+  var adjustSheet = getOrCreateSheet_(ss, SHEET_ADJUST);
 
   applyHeaders_(orderSheet, ORDER_HEADERS);
   applyHeaders_(masterSheet, MASTER_HEADERS);
   applyHeaders_(contactSheet, CONTACT_HEADERS);
+  ganttSheet.clear();
+  ganttSheet.getRange(1, 1).setValue('工程管理 → 工程ガントチャート で更新してください');
+  ganttSheet.setColumnWidth(1, 420);
+  adjustSheet.clear();
+  adjustSheet.getRange(1, 1).setValue(
+    '工程管理 → 工程調整シートを作成・再読込 → 希望開始日時を編集 → 調整をプレビュー → 調整を適用'
+  );
+  adjustSheet.setColumnWidth(1, 560);
 
   // 受注入力の日時列フォーマット（年なし）
   // getRange(row, column, numRows, numColumns)

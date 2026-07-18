@@ -9,6 +9,39 @@ var WORK_END_H = 18;
 var SHEET_ORDER = '受注入力';
 var SHEET_MASTER = '職人暗黙知マスタ';
 var SHEET_CONTACT = '担当者マスタ';
+var SHEET_GANTT = '工程ガント';
+var SHEET_ADJUST = '工程調整シート';
+
+/** 工程調整シートの固定列（1-based） */
+var ADJUST_COL = {
+  ID: 1,       // 受注No
+  PRODUCT: 2,  // 製品種別
+  PAINT: 3,    // 塗装タイプ
+  COLOR: 4,    // 色
+  QTY: 5,      // 数量
+  LINE: 6,     // ライン
+  START: 7,    // 希望開始日時（編集可）
+  END: 8,      // 完了予定
+  STATUS: 9,   // 状態
+};
+
+/** 固定列数。ガント時間軸は ADJUST_FIXED_COLS + 1 列目から */
+var ADJUST_FIXED_COLS = 9;
+
+var ADJUST_HEADERS_FIXED = [
+  '受注No',
+  '製品種別',
+  '塗装タイプ',
+  '色',
+  '数量',
+  'ライン',
+  '希望開始日時',
+  '完了予定',
+  '状態',
+];
+
+/** 希望開始日時セルの入力色 */
+var ADJUST_START_EDIT_BG = '#FFF8E1';
 
 var STATUS_PENDING = '未計算';
 var STATUS_DONE = '計算済み';
@@ -134,3 +167,12 @@ var ORDER_INPUT_MAX_ROW = 500;
 
 /** 日時の表示形式（年なし） */
 var DATETIME_FORMAT = 'mm/dd hh:mm';
+
+/** ガント工程バー色 */
+var GANTT_STEP_COLORS = {
+  '前処理': { bg: '#E8EAED', fg: '#3C4043' },
+  'マスキング': { bg: '#FEF7E0', fg: '#E37400' },
+  '塗装': { bg: '#E6F4EA', fg: '#137333' },
+  '焼付乾燥': { bg: '#E8F0FE', fg: '#1967D2' },
+  '検査梱包': { bg: '#F3E8FD', fg: '#7B1FA2' },
+};

@@ -1,0 +1,696 @@
+/**
+ * 工程調整シート
+ * 希望開始日時を編集し、共有資源へ左詰めした予定をプレビュー／受注入力へ適用
+ */
+
+var ADJUST_HOUR_MS = 3600000;
+var ADJUST_NIGHT_BG = '#F1F3F4';
+var ADJUST_STEP_SHORT = {
+  '前処理': '前処',
+  'マスキング': 'マス',
+  '塗装': '塗装',
+  '焼付乾燥': '焼付',
+  '検査梱包': '検査',
+};
+
+/**
+ * メニュー「工程管理 → 工程調整シートを作成・再読込」
+ * 受注入力から作業コピーを作り、初回プレビューを描画する
+ */
+function refreshAdjustmentSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ui = SpreadsheetApp.getUi();
+  var orderSheet = ss.getSheetByName(SHEET_ORDER);
+  if (!orderSheet) {
+    ui.alert('シート「' + SHEET_ORDER + '」が見つかりません。先に初期セットアップを実行してください。');
+    return;
+  }
+
+  var sourceOrders = readOrdersFromSheet();
+  if (sourceOrders.length === 0) {
+    ui.alert('受注がありません。先に受注を追加してください。');
+    return;
+  }
+
+  var working = buildAdjustWorkingOrders_(sourceOrders);
+  var planned = planScheduleByDesiredStart_(working.valid);
+  var model = buildAdjustRenderModel_(working, planned);
+
+  var sheet = getOrCreateSheet_(ss, SHEET_ADJUST);
+  renderAdjustSheet_(sheet, model);
+  ss.setActiveSheet(sheet);
+  ui.alert(
+    '工程調整シートを更新しました',
+    '「希望開始日時」を編集し、「調整をプレビュー」で詰め直しを確認できます。\n' +
+    '確定する場合は「調整を適用」を実行してください。',
+    ui.ButtonSet.OK
+  );
+}
+
+/**
+ * メニュー「工程管理 → 調整をプレビュー」
+ * 編集中の希望開始日時を保持したまま左詰め再計算・再描画
+ */
+function previewAdjustedSchedule() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ui = SpreadsheetApp.getUi();
+  var sheet = ss.getSheetByName(SHEET_ADJUST);
+  if (!sheet) {
+    ui.alert('「' + SHEET_ADJUST + '」がありません。先に「工程調整シートを作成・再読込」を実行してください。');
+    return;
+  }
+
+  var parsed = readAdjustSheetOrders_(sheet);
+  if (parsed.error) {
+    ui.alert(parsed.error);
+    return;
+  }
+  if (parsed.orders.length === 0) {
+    ui.alert('調整対象の受注がありません。先に「工程調整シートを作成・再読込」を実行してください。');
+    return;
+  }
+
+  var working = splitAdjustOrders_(parsed.orders);
+  var planned = planScheduleByDesiredStart_(working.valid);
+  var model = buildAdjustRenderModel_(working, planned);
+  renderAdjustSheet_(sheet, model);
+  ss.setActiveSheet(sheet);
+}
+
+/**
+ * メニュー「工程管理 → 調整を適用」
+ * 確認後、希望開始日時と工程日時を受注入力へ一括反映（工程ガントは触らない）
+ */
+function applyAdjustedSchedule() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ui = SpreadsheetApp.getUi();
+  var adjustSheet = ss.getSheetByName(SHEET_ADJUST);
+  var orderSheet = ss.getSheetByName(SHEET_ORDER);
+
+  if (!adjustSheet) {
+    ui.alert('「' + SHEET_ADJUST + '」がありません。先に「工程調整シートを作成・再読込」を実行してください。');
+    return;
+  }
+  if (!orderSheet) {
+    ui.alert('シート「' + SHEET_ORDER + '」が見つかりません。');
+    return;
+  }
+
+  var parsed = readAdjustSheetOrders_(adjustSheet);
+  if (parsed.error) {
+    ui.alert(parsed.error);
+    return;
+  }
+
+  var orderRows = readOrdersFromSheet();
+  var integrity = validateAdjustAgainstOrders_(parsed.orders, orderRows);
+  if (!integrity.ok) {
+    ui.alert('適用を中止しました', integrity.message, ui.ButtonSet.OK);
+    return;
+  }
+
+  var working = splitAdjustOrders_(parsed.orders);
+  var planned = planScheduleByDesiredStart_(working.valid);
+  var plannedById = {};
+  for (var i = 0; i < planned.orders.length; i++) {
+    plannedById[String(planned.orders[i].id)] = planned.orders[i];
+  }
+
+  var confirm = ui.alert(
+    '調整を適用',
+    '工程調整シートの内容を「' + SHEET_ORDER + '」へ書き戻します。\n' +
+    '対象: ' + working.valid.length + ' 件（有効） / 不備: ' + working.invalid.length + ' 件\n' +
+    '続行しますか？',
+    ui.ButtonSet.YES_NO
+  );
+  if (confirm !== ui.Button.YES) return;
+
+  var idToRow = {};
+  for (var r = 0; r < orderRows.length; r++) {
+    idToRow[String(orderRows[r].id)] = orderRows[r].rowIndex;
+  }
+
+  for (var v = 0; v < working.valid.length; v++) {
+    var src = working.valid[v];
+    var p = plannedById[String(src.id)];
+    if (!p) continue;
+    var rowIndex = idToRow[String(src.id)];
+    orderSheet.getRange(rowIndex, ORDER_COL.START).setValue(src.startDate);
+    orderSheet.getRange(rowIndex, ORDER_COL.START).setNumberFormat(DATETIME_FORMAT);
+    writeOrderResult_(orderSheet, rowIndex, p);
+  }
+
+  for (var inv = 0; inv < working.invalid.length; inv++) {
+    var bad = working.invalid[inv];
+    var badRow = idToRow[String(bad.id)];
+    if (!badRow) continue;
+    orderSheet.getRange(badRow, ORDER_COL.STATUS).setValue(STATUS_ERROR);
+    orderSheet.getRange(badRow, ORDER_COL.STATUS).setNote(bad.statusMessage || '必須項目不足');
+  }
+
+  // 既存の工程ガントは再描画しない
+  ss.setActiveSheet(orderSheet);
+  ui.alert(
+    '適用完了',
+    working.valid.length + ' 件を受注入力へ反映しました。\n' +
+    '工程ガントを見る場合は「工程ガントチャート」を実行してください。',
+    ui.ButtonSet.OK
+  );
+}
+
+/**
+ * 希望開始日時の昇順、同時刻なら受注No順で左詰め計画
+ * @param {Array} orderList
+ * @returns {{orders:Array, metrics:{makespanH:number}}}
+ */
+function planScheduleByDesiredStart_(orderList) {
+  var cal = {};
+  var ctx = { cal: cal };
+
+  var sorted = orderList.slice().sort(function (a, b) {
+    var ta = a.startDate ? a.startDate.getTime() : 0;
+    var tb = b.startDate ? b.startDate.getTime() : 0;
+    if (ta !== tb) return ta - tb;
+    var idA = String(a.id || '');
+    var idB = String(b.id || '');
+    if (idA < idB) return -1;
+    if (idA > idB) return 1;
+    return 0;
+  });
+
+  var globalStart = null;
+  var globalEnd = null;
+
+  var planned = sorted.map(function (order) {
+    var master = findMaster(order.product, order.paintType);
+    if (!master) {
+      return Object.assign({}, order, {
+        error: 'マスタ未登録: ' + order.product + ' / ' + order.paintType,
+        timeline: [],
+        endDate: null,
+        totalHours: 0,
+      });
+    }
+
+    var enriched = Object.assign({}, order, { line: master.line });
+    var result = scheduleOrderNaive(enriched, master, ctx);
+
+    if (!globalStart || enriched.startDate < globalStart) {
+      globalStart = new Date(enriched.startDate.getTime());
+    }
+    if (!globalEnd || result.endDate > globalEnd) {
+      globalEnd = result.endDate;
+    }
+
+    return Object.assign({}, enriched, {
+      timeline: result.timeline,
+      endDate: result.endDate,
+      totalHours: result.totalHours,
+      error: null,
+    });
+  });
+
+  var makespanH = 0;
+  if (globalStart && globalEnd) {
+    makespanH = (globalEnd.getTime() - globalStart.getTime()) / ADJUST_HOUR_MS;
+  }
+
+  return {
+    orders: planned,
+    metrics: { makespanH: makespanH },
+  };
+}
+
+/**
+ * 受注入力行から調整用作業コピーを作る
+ * @param {Array} sourceOrders
+ * @returns {{valid:Array, invalid:Array}}
+ */
+function buildAdjustWorkingOrders_(sourceOrders) {
+  var valid = [];
+  var invalid = [];
+
+  for (var i = 0; i < sourceOrders.length; i++) {
+    var o = sourceOrders[i];
+    var item = {
+      id: String(o.id || ''),
+      product: o.product || '',
+      paintType: o.paintType || '',
+      color: o.color || '',
+      qty: o.qty || 0,
+      line: o.line || '',
+      startDate: o.startDate,
+      sourceRowIndex: o.rowIndex,
+    };
+
+    if (!item.id) {
+      item.statusMessage = '受注Noがありません';
+      invalid.push(item);
+      continue;
+    }
+    if (!item.product || !item.paintType || !item.qty || !item.startDate) {
+      item.statusMessage = '必須項目不足（製品種別/塗装タイプ/数量/希望開始日時）';
+      invalid.push(item);
+      continue;
+    }
+    valid.push(item);
+  }
+
+  return { valid: valid, invalid: invalid };
+}
+
+/**
+ * 調整シート読込結果を valid / invalid に分割
+ * @param {Array} orders
+ * @returns {{valid:Array, invalid:Array}}
+ */
+function splitAdjustOrders_(orders) {
+  var valid = [];
+  var invalid = [];
+  for (var i = 0; i < orders.length; i++) {
+    var o = orders[i];
+    if (o.statusMessage) {
+      invalid.push(o);
+    } else {
+      valid.push(o);
+    }
+  }
+  return { valid: valid, invalid: invalid };
+}
+
+/**
+ * 調整シートから受注行を読む（ライン見出しはスキップ）
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @returns {{orders:Array, error?:string}}
+ */
+function readAdjustSheetOrders_(sheet) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { orders: [] };
+
+  var values = sheet.getRange(2, 1, lastRow - 1, ADJUST_FIXED_COLS).getValues();
+  var orders = [];
+  var seen = {};
+
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    var id = row[ADJUST_COL.ID - 1];
+    if (!id) continue; // 空行
+
+    var idStr = String(id);
+    // ライン見出し行（■ Aライン など）はスキップ
+    if (idStr.indexOf('■') === 0) continue;
+
+    if (seen[idStr]) {
+      return { orders: [], error: '受注Noが重複しています: ' + idStr };
+    }
+    seen[idStr] = true;
+
+    var startDate = toDateOrNull_(row[ADJUST_COL.START - 1]);
+    var product = row[ADJUST_COL.PRODUCT - 1] || '';
+    var paintType = row[ADJUST_COL.PAINT - 1] || '';
+    var qty = Number(row[ADJUST_COL.QTY - 1]) || 0;
+
+    var item = {
+      id: idStr,
+      product: product,
+      paintType: paintType,
+      color: row[ADJUST_COL.COLOR - 1] || '',
+      qty: qty,
+      line: row[ADJUST_COL.LINE - 1] || '',
+      startDate: startDate,
+    };
+
+    if (!product || !paintType || !qty || !startDate) {
+      item.statusMessage = '必須項目不足（製品種別/塗装タイプ/数量/希望開始日時）';
+    }
+    orders.push(item);
+  }
+
+  return { orders: orders };
+}
+
+/**
+ * 調整シートと受注入力の受注No集合が一致するか検証
+ * @param {Array} adjustOrders
+ * @param {Array} orderRows
+ * @returns {{ok:boolean, message?:string}}
+ */
+function validateAdjustAgainstOrders_(adjustOrders, orderRows) {
+  var orderIds = {};
+  var adjustIds = {};
+
+  for (var i = 0; i < orderRows.length; i++) {
+    var oid = String(orderRows[i].id || '');
+    if (!oid) {
+      return { ok: false, message: '受注入力に受注Noのない行があります（行 ' + orderRows[i].rowIndex + '）。先に採番してください。' };
+    }
+    if (orderIds[oid]) {
+      return { ok: false, message: '受注入力で受注Noが重複しています: ' + oid };
+    }
+    orderIds[oid] = true;
+  }
+
+  for (var j = 0; j < adjustOrders.length; j++) {
+    var aid = String(adjustOrders[j].id || '');
+    if (!aid) continue;
+    if (adjustIds[aid]) {
+      return { ok: false, message: '工程調整シートで受注Noが重複しています: ' + aid };
+    }
+    adjustIds[aid] = true;
+  }
+
+  var missingInAdjust = [];
+  var extraInAdjust = [];
+  var oKeys = Object.keys(orderIds);
+  var aKeys = Object.keys(adjustIds);
+
+  for (var oi = 0; oi < oKeys.length; oi++) {
+    if (!adjustIds[oKeys[oi]]) missingInAdjust.push(oKeys[oi]);
+  }
+  for (var ai = 0; ai < aKeys.length; ai++) {
+    if (!orderIds[aKeys[ai]]) extraInAdjust.push(aKeys[ai]);
+  }
+
+  if (missingInAdjust.length || extraInAdjust.length) {
+    var parts = [];
+    if (missingInAdjust.length) {
+      parts.push('調整シートに無い受注: ' + missingInAdjust.join(', '));
+    }
+    if (extraInAdjust.length) {
+      parts.push('受注入力に無い受注: ' + extraInAdjust.join(', '));
+    }
+    parts.push('「工程調整シートを作成・再読込」で最新化してから再度適用してください。');
+    return { ok: false, message: parts.join('\n') };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * 描画用モデル（ライン見出し＋受注行、時間軸）
+ * @param {{valid:Array, invalid:Array}} working
+ * @param {{orders:Array}} planned
+ * @returns {{slots:Date[], rows:Array}}
+ */
+function buildAdjustRenderModel_(working, planned) {
+  var plannedById = {};
+  for (var i = 0; i < planned.orders.length; i++) {
+    plannedById[String(planned.orders[i].id)] = planned.orders[i];
+  }
+
+  var displayOrders = [];
+  for (var v = 0; v < working.valid.length; v++) {
+    var base = working.valid[v];
+    var p = plannedById[String(base.id)];
+    if (p) {
+      displayOrders.push({
+        id: base.id,
+        product: base.product,
+        paintType: base.paintType,
+        color: base.color,
+        qty: base.qty,
+        line: p.line || base.line,
+        startDate: base.startDate,
+        endDate: p.endDate,
+        timeline: p.timeline || [],
+        status: p.error ? STATUS_ERROR : STATUS_DONE,
+        statusMessage: p.error || '',
+      });
+    }
+  }
+  for (var inv = 0; inv < working.invalid.length; inv++) {
+    var bad = working.invalid[inv];
+    displayOrders.push({
+      id: bad.id,
+      product: bad.product,
+      paintType: bad.paintType,
+      color: bad.color,
+      qty: bad.qty,
+      line: bad.line,
+      startDate: bad.startDate,
+      endDate: null,
+      timeline: [],
+      status: STATUS_ERROR,
+      statusMessage: bad.statusMessage || '入力不備',
+    });
+  }
+
+  var minTime = null;
+  var maxTime = null;
+  for (var d = 0; d < displayOrders.length; d++) {
+    var tl = displayOrders[d].timeline || [];
+    for (var t = 0; t < tl.length; t++) {
+      if (!minTime || tl[t].start < minTime) minTime = new Date(tl[t].start.getTime());
+      if (!maxTime || tl[t].end > maxTime) maxTime = new Date(tl[t].end.getTime());
+    }
+    if (displayOrders[d].startDate) {
+      if (!minTime || displayOrders[d].startDate < minTime) {
+        minTime = new Date(displayOrders[d].startDate.getTime());
+      }
+    }
+  }
+
+  if (!minTime) {
+    minTime = new Date();
+    minTime.setHours(WORK_START_H, 0, 0, 0);
+  }
+  if (!maxTime) {
+    maxTime = new Date(minTime.getTime() + ADJUST_HOUR_MS * 9);
+  }
+
+  minTime.setMinutes(0, 0, 0);
+  maxTime.setHours(maxTime.getHours() + 1, 0, 0, 0);
+
+  var slots = [];
+  for (var cursor = new Date(minTime.getTime()); cursor < maxTime; cursor = new Date(cursor.getTime() + ADJUST_HOUR_MS)) {
+    slots.push(new Date(cursor.getTime()));
+  }
+
+  var lineOrder = listLinesInOrder_();
+  var byLine = {};
+  var unknownLines = {};
+  for (var o = 0; o < displayOrders.length; o++) {
+    var line = displayOrders[o].line || '（ライン未定）';
+    if (!byLine[line]) byLine[line] = [];
+    byLine[line].push(displayOrders[o]);
+    var known = false;
+    for (var li = 0; li < lineOrder.length; li++) {
+      if (lineOrder[li] === line) { known = true; break; }
+    }
+    if (!known && line !== '（ライン未定）') unknownLines[line] = true;
+  }
+
+  var rows = [];
+  function pushLine(lineName) {
+    var list = byLine[lineName];
+    if (!list || list.length === 0) return;
+    list.sort(function (a, b) {
+      var ta = a.startDate ? a.startDate.getTime() : 0;
+      var tb = b.startDate ? b.startDate.getTime() : 0;
+      if (ta !== tb) return ta - tb;
+      return String(a.id).localeCompare(String(b.id), 'ja');
+    });
+    rows.push({ type: 'header', line: lineName });
+    for (var x = 0; x < list.length; x++) {
+      rows.push({ type: 'order', order: list[x] });
+    }
+  }
+
+  for (var l = 0; l < lineOrder.length; l++) pushLine(lineOrder[l]);
+  var extras = Object.keys(unknownLines).sort();
+  for (var e = 0; e < extras.length; e++) pushLine(extras[e]);
+  pushLine('（ライン未定）');
+
+  return { slots: slots, rows: rows };
+}
+
+/**
+ * 調整シート全体を描画
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {{slots:Date[], rows:Array}} model
+ */
+function renderAdjustSheet_(sheet, model) {
+  var slots = model.slots;
+  var rows = model.rows;
+  var numCols = ADJUST_FIXED_COLS + slots.length;
+  var numRows = 1 + rows.length;
+
+  sheet.clear();
+
+  var header = ADJUST_HEADERS_FIXED.slice();
+  for (var s = 0; s < slots.length; s++) {
+    header.push(formatAdjustHourLabel_(slots[s]));
+  }
+
+  var values = [header];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (r.type === 'header') {
+      var hrow = ['■ ' + r.line];
+      for (var hc = 1; hc < numCols; hc++) hrow.push('');
+      values.push(hrow);
+    } else {
+      var o = r.order;
+      var statusText = o.statusMessage ? (o.status + ': ' + o.statusMessage) : o.status;
+      var lineVals = [
+        o.id,
+        o.product,
+        o.paintType,
+        o.color,
+        o.qty || '',
+        o.line || '',
+        o.startDate || '',
+        o.endDate || '',
+        statusText,
+      ];
+      for (var gc = 0; gc < slots.length; gc++) lineVals.push('');
+      values.push(lineVals);
+    }
+  }
+
+  sheet.getRange(1, 1, numRows, numCols).setValues(values);
+  sheet.getRange(1, 1, 1, numCols)
+    .setFontWeight('bold')
+    .setBackground('#E8F0FE')
+    .setHorizontalAlignment('center')
+    .setWrap(true);
+
+  sheet.setFrozenRows(1);
+  sheet.setFrozenColumns(ADJUST_FIXED_COLS);
+
+  sheet.setColumnWidth(ADJUST_COL.ID, 90);
+  sheet.setColumnWidth(ADJUST_COL.PRODUCT, 150);
+  sheet.setColumnWidth(ADJUST_COL.PAINT, 90);
+  sheet.setColumnWidth(ADJUST_COL.COLOR, 70);
+  sheet.setColumnWidth(ADJUST_COL.QTY, 50);
+  sheet.setColumnWidth(ADJUST_COL.LINE, 70);
+  sheet.setColumnWidth(ADJUST_COL.START, 100);
+  sheet.setColumnWidth(ADJUST_COL.END, 100);
+  sheet.setColumnWidth(ADJUST_COL.STATUS, 160);
+  for (var w = ADJUST_FIXED_COLS + 1; w <= numCols; w++) {
+    sheet.setColumnWidth(w, 44);
+  }
+
+  // 夜間帯
+  for (var ns = 0; ns < slots.length; ns++) {
+    if (!isAdjustNightSlot_(slots[ns])) continue;
+    sheet.getRange(1, ADJUST_FIXED_COLS + 1 + ns, numRows, 1).setBackground(ADJUST_NIGHT_BG);
+  }
+
+  // 希望開始日時フォーマット・入力色（受注行のみ）
+  for (var rr = 0; rr < rows.length; rr++) {
+    var sheetRow = rr + 2;
+    var gRow = rows[rr];
+
+    if (gRow.type === 'header') {
+      var lineStyle = LINE_MARKER_STYLES[gRow.line] || { bg: '#E8EAED', fg: '#3C4043' };
+      sheet.getRange(sheetRow, 1, 1, numCols)
+        .setBackground(lineStyle.bg)
+        .setFontColor(lineStyle.fg)
+        .setFontWeight('bold');
+      continue;
+    }
+
+    sheet.getRange(sheetRow, ADJUST_COL.START)
+      .setNumberFormat(DATETIME_FORMAT)
+      .setBackground(ADJUST_START_EDIT_BG);
+    if (gRow.order.endDate) {
+      sheet.getRange(sheetRow, ADJUST_COL.END).setNumberFormat(DATETIME_FORMAT);
+    }
+
+    // 参照列は薄い背景
+    sheet.getRange(sheetRow, 1, 1, ADJUST_COL.LINE)
+      .setBackground('#FAFAFA');
+    sheet.getRange(sheetRow, ADJUST_COL.END, 1, 2)
+      .setBackground('#FAFAFA');
+
+    paintAdjustOrderTimeline_(sheet, sheetRow, slots, gRow.order);
+  }
+
+  sheet.getRange(1, ADJUST_COL.START).setNote(
+    '編集可: 希望開始日時を変更後、「調整をプレビュー」で左詰めを確認し、「調整を適用」で受注入力へ反映'
+  );
+}
+
+/**
+ * 1受注の工程バーを時間セルに描画
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} sheetRow
+ * @param {Date[]} slots
+ * @param {Object} order
+ */
+function paintAdjustOrderTimeline_(sheet, sheetRow, slots, order) {
+  var timeline = order.timeline || [];
+  for (var t = 0; t < timeline.length; t++) {
+    var step = timeline[t];
+    var colors = GANTT_STEP_COLORS[step.name] || { bg: '#E8EAED', fg: '#3C4043' };
+    var worker = getGanttStepWorker_(order.line, step.name, step.equipment);
+    var workerLabel = worker.equipmentManaged
+      ? (step.equipment || '乾燥炉') + '（炉管理）'
+      : (worker.mention || worker.name);
+    var note = [
+      '受注No: ' + order.id,
+      '製品: ' + order.product,
+      '塗装: ' + order.paintType,
+      '色: ' + (order.color || '-'),
+      '工程: ' + step.name,
+      '時間: ' + formatAdjustDateTime_(step.start) + ' 〜 ' + formatAdjustDateTime_(step.end),
+      '担当: ' + workerLabel,
+    ].join('\n');
+
+    var startMs = step.start.getTime();
+    var endMs = step.end.getTime();
+    var firstCol = -1;
+    var lastCol = -1;
+    for (var i = 0; i < slots.length; i++) {
+      var slotStart = slots[i].getTime();
+      var slotEnd = slotStart + ADJUST_HOUR_MS;
+      if (startMs < slotEnd && endMs > slotStart) {
+        if (firstCol < 0) firstCol = i;
+        lastCol = i;
+      }
+    }
+    if (firstCol < 0) continue;
+
+    var short = ADJUST_STEP_SHORT[step.name] || step.name;
+    for (var col = firstCol; col <= lastCol; col++) {
+      var cell = sheet.getRange(sheetRow, ADJUST_FIXED_COLS + 1 + col);
+      cell.setBackground(colors.bg);
+      cell.setFontColor(colors.fg);
+      cell.setFontSize(8);
+      cell.setHorizontalAlignment('center');
+      cell.setNote(note);
+      if (col === firstCol) {
+        cell.setValue(short);
+      }
+    }
+  }
+}
+
+/**
+ * @param {Date} slotStart
+ * @returns {boolean}
+ */
+function isAdjustNightSlot_(slotStart) {
+  var h = slotStart.getHours();
+  return h >= WORK_END_H || h < WORK_START_H;
+}
+
+/**
+ * @param {Date} d
+ * @returns {string}
+ */
+function formatAdjustHourLabel_(d) {
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' +
+    ('0' + d.getHours()).slice(-2);
+}
+
+/**
+ * @param {Date} d
+ * @returns {string}
+ */
+function formatAdjustDateTime_(d) {
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' +
+    ('0' + d.getHours()).slice(-2) + ':' +
+    ('0' + d.getMinutes()).slice(-2);
+}

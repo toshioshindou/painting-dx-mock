@@ -18,6 +18,12 @@ function onOpen() {
     .addSeparator()
     .addItem('空の受注Noを採番', 'fillMissingOrderIds')
     .addItem('受注を再計算', 'recalcAllOrders')
+    .addItem('工程ガントチャート', 'refreshGanttSheet')
+    .addSeparator()
+    .addItem('工程調整シートを作成・再読込', 'refreshAdjustmentSheet')
+    .addItem('調整をプレビュー', 'previewAdjustedSchedule')
+    .addItem('調整を適用', 'applyAdjustedSchedule')
+    .addSeparator()
     .addItem('選択行に推奨ラインを設定', 'fillRecommendedLineForSelection')
     .addToUi();
 }

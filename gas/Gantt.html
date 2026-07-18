@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    :root {
+      --sheets-green: #188038;
+      --sheets-green-dark: #137333;
+      --sheets-green-light: #E6F4EA;
+      --border: #DADCE0;
+      --border-light: #E8EAED;
+      --text: #202124;
+      --text-secondary: #5F6368;
+      --white: #fff;
+      --px-hour: 48px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Google Sans", Roboto, Arial, sans-serif;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--white);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--sheets-green-light);
+      flex-shrink: 0;
+    }
+    .toolbar h1 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--sheets-green-dark);
+    }
+    .toolbar .meta {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-left: 4px;
+    }
+    .spacer { flex: 1; }
+    button {
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--white);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--sheets-green);
+      color: #fff;
+      border-color: var(--sheets-green);
+    }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .gantt-sheet {
+      overflow: auto;
+      flex: 1;
+      background: var(--white);
+    }
+    .gantt-empty {
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+    .gantt-wrap { min-width: max-content; }
+    .gantt-axis-row {
+      display: flex;
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      background: var(--white);
+      border-bottom: 2px solid var(--border);
+    }
+    .gantt-axis-label {
+      flex: 0 0 190px;
+      position: sticky;
+      left: 0;
+      z-index: 5;
+      background: #F1F3F4;
+      border-right: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+    }
+    .gantt-axis-track {
+      position: relative;
+      flex: 0 0 auto;
+      height: 36px;
+      background: #FAFAFA;
+    }
+    .gantt-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: 1px solid var(--border-light);
+      font-size: 9px;
+      color: var(--text-secondary);
+      padding: 2px 4px;
+      white-space: nowrap;
+    }
+    .gantt-tick-day {
+      border-left: 2px solid var(--border);
+      font-weight: 600;
+      color: var(--text);
+    }
+    .gantt-row { display: flex; }
+    .gantt-row-label {
+      flex: 0 0 190px;
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: var(--white);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-light);
+      padding: 6px 10px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 34px;
+    }
+    .gantt-row-label .worker-name { font-weight: 500; }
+    .gantt-row-label .worker-sub { font-size: 10px; color: var(--text-secondary); }
+    .gantt-line-head {
+      flex: 0 0 190px;
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: var(--sheets-green-light);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--sheets-green-dark);
+    }
+    .gantt-line-head-track {
+      flex: 0 0 auto;
+      background: var(--sheets-green-light);
+      border-bottom: 1px solid var(--border);
+      height: 28px;
+    }
+    .line-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .gantt-track {
+      position: relative;
+      height: 34px;
+      flex: 0 0 auto;
+      border-bottom: 1px solid var(--border-light);
+      background: repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent calc(48px - 1px),
+        var(--border-light) calc(48px - 1px),
+        var(--border-light) 48px
+      );
+    }
+    .gantt-night-band {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(95, 99, 104, 0.08);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .gantt-bar {
+      position: absolute;
+      top: 5px;
+      height: 24px;
+      border-radius: 4px;
+      font-size: 10px;
+      padding: 0 6px;
+      overflow: hidden;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      cursor: default;
+      border: 1px solid rgba(0,0,0,.08);
+      box-shadow: 0 1px 2px rgba(0,0,0,.06);
+      z-index: 1;
+    }
+    .gantt-now {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #EA4335;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .gantt-now-label {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 9px;
+      color: #EA4335;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>工程ガントチャート</h1>
+    <span class="meta" id="meta"></span>
+    <div class="spacer"></div>
+    <button type="button" class="primary" id="btnReload">再読み込み</button>
+    <button type="button" id="btnClose">閉じる</button>
+  </div>
+  <div class="gantt-sheet" id="ganttSheet">
+    <div class="gantt-empty">読み込み中…</div>
+  </div>
+
+  <script>
+    var PX_PER_HOUR = 48;
+    var STEP_SHORT = {
+      '前処理': '前処理',
+      'マスキング': 'ﾏｽｷﾝｸﾞ',
+      '塗装': '塗装',
+      '焼付乾燥': '乾燥',
+      '検査梱包': '検査'
+    };
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    function formatRange(start, end) {
+      var s = new Date(start);
+      var e = new Date(end);
+      var sameDay = s.toDateString() === e.toDateString();
+      var a = pad(s.getMonth() + 1) + '/' + pad(s.getDate()) + ' ' + pad(s.getHours()) + ':' + pad(s.getMinutes());
+      var b = sameDay
+        ? pad(e.getHours()) + ':' + pad(e.getMinutes())
+        : pad(e.getMonth() + 1) + '/' + pad(e.getDate()) + ' ' + pad(e.getHours()) + ':' + pad(e.getMinutes());
+      return a + ' - ' + b;
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderNightBands(minTime, maxTime, workStartH, workEndH) {
+      var bands = [];
+      var cursor = new Date(minTime);
+      cursor.setHours(0, 0, 0, 0);
+      while (cursor <= maxTime) {
+        var nightStart = new Date(cursor);
+        nightStart.setHours(workEndH, 0, 0, 0);
+        var nightEnd = new Date(cursor);
+        nightEnd.setDate(nightEnd.getDate() + 1);
+        nightEnd.setHours(workStartH, 0, 0, 0);
+        if (nightEnd > minTime && nightStart < maxTime) {
+          var bandStart = Math.max(nightStart.getTime(), minTime.getTime());
+          var bandEnd = Math.min(nightEnd.getTime(), maxTime.getTime());
+          var left = ((bandStart - minTime.getTime()) / 3600000) * PX_PER_HOUR;
+          var width = ((bandEnd - bandStart) / 3600000) * PX_PER_HOUR;
+          if (width > 0) {
+            bands.push('<div class="gantt-night-band" style="left:' + left + 'px;width:' + width + 'px"></div>');
+          }
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return bands.join('');
+    }
+
+    function renderAxis(minTime, maxTime, trackWidth, nightBands) {
+      var ticks = [];
+      var cursor = new Date(minTime);
+      var lastDay = '';
+      while (cursor <= maxTime) {
+        var left = ((cursor - minTime) / 3600000) * PX_PER_HOUR;
+        var dayKey = cursor.toDateString();
+        var isDayStart = dayKey !== lastDay;
+        var label = isDayStart
+          ? pad(cursor.getMonth() + 1) + '/' + pad(cursor.getDate()) + ' ' + pad(cursor.getHours()) + ':00'
+          : pad(cursor.getHours()) + ':00';
+        ticks.push(
+          '<div class="gantt-tick' + (isDayStart ? ' gantt-tick-day' : '') +
+          '" style="left:' + left + 'px">' + label + '</div>'
+        );
+        lastDay = dayKey;
+        cursor.setHours(cursor.getHours() + 1);
+      }
+      return (
+        '<div class="gantt-axis-row">' +
+          '<div class="gantt-axis-label">担当者 / 時間軸</div>' +
+          '<div class="gantt-axis-track" style="width:' + trackWidth + 'px">' +
+            nightBands + ticks.join('') +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function renderNowMarker(minTime, maxTime, trackWidth) {
+      var now = new Date();
+      if (now < minTime || now > maxTime) return '';
+      var left = ((now - minTime) / 3600000) * PX_PER_HOUR;
+      return '<div class="gantt-now" style="left:' + left + 'px"><span class="gantt-now-label">現在</span></div>';
+    }
+
+    function lineBadgeStyle(line, lineColors) {
+      var st = (lineColors && lineColors[line]) || { bg: '#E8F0FE', fg: '#1967D2' };
+      return 'background:' + st.bg + ';color:' + st.fg + ';';
+    }
+
+    function stepStyle(stepName, stepColors) {
+      var st = (stepColors && stepColors[stepName]) || { bg: '#F1F3F4', fg: '#3C4043' };
+      return 'background:' + st.bg + ';color:' + st.fg + ';';
+    }
+
+    function renderGantt(data) {
+      var container = document.getElementById('ganttSheet');
+      if (!data || !data.ok) {
+        container.innerHTML = '<div class="gantt-empty">' +
+          escapeHtml((data && data.message) || 'データを取得できませんでした。') + '</div>';
+        document.getElementById('meta').textContent = '';
+        return;
+      }
+
+      var minTime = new Date(data.minTime);
+      var maxTime = new Date(data.maxTime);
+      var totalHours = (maxTime - minTime) / 3600000;
+      var trackWidth = Math.ceil(totalHours * PX_PER_HOUR);
+      var nightBands = renderNightBands(minTime, maxTime, data.workStartH, data.workEndH);
+      var nowMarker = renderNowMarker(minTime, maxTime, trackWidth);
+
+      document.getElementById('meta').textContent =
+        '受注 ' + (data.orderCount || 0) + ' 件 ｜ ' +
+        formatRange(minTime, maxTime);
+
+      var bodyRows = data.rows.map(function (row) {
+        if (row.type === 'header') {
+          return (
+            '<div class="gantt-row">' +
+              '<div class="gantt-line-head">' +
+                '<span class="line-badge" style="' + lineBadgeStyle(row.line, data.lineColors) + '">' +
+                  escapeHtml(row.line) +
+                '</span>' +
+              '</div>' +
+              '<div class="gantt-line-head-track" style="width:' + trackWidth + 'px"></div>' +
+            '</div>'
+          );
+        }
+
+        var bars = (row.tasks || []).map(function (task) {
+          var start = new Date(task.start);
+          var left = ((start - minTime) / 3600000) * PX_PER_HOUR;
+          var width = Math.max(task.durationH * PX_PER_HOUR, 4);
+          var short = STEP_SHORT[task.stepName] || task.stepName;
+          var barText = width >= 60
+            ? short + ' ' + task.orderId
+            : (width >= 28 ? short : '');
+          var tip = [
+            task.line,
+            task.orderId,
+            task.product + ' / ' + task.paintType + ' / ' + (task.color || ''),
+            task.stepName,
+            formatRange(task.start, task.end),
+            '担当: ' + task.workerLabel,
+            '設備: ' + (task.equipment || '-')
+          ].join(' / ');
+          return (
+            '<div class="gantt-bar" style="left:' + left + 'px;width:' + width + 'px;' +
+              stepStyle(task.stepName, data.stepColors) + '" title="' + escapeHtml(tip) + '">' +
+              escapeHtml(barText) +
+            '</div>'
+          );
+        }).join('');
+
+        return (
+          '<div class="gantt-row">' +
+            '<div class="gantt-row-label">' +
+              '<span class="worker-name">' + escapeHtml(row.label) + '</span>' +
+              '<span class="worker-sub">' + escapeHtml(row.sublabel || '') + '</span>' +
+            '</div>' +
+            '<div class="gantt-track" style="width:' + trackWidth + 'px">' +
+              nightBands + nowMarker + bars +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      container.innerHTML =
+        '<div class="gantt-wrap">' +
+          renderAxis(minTime, maxTime, trackWidth, nightBands) +
+          bodyRows +
+        '</div>';
+    }
+
+    function load() {
+      var btn = document.getElementById('btnReload');
+      btn.disabled = true;
+      document.getElementById('ganttSheet').innerHTML =
+        '<div class="gantt-empty">読み込み中…</div>';
+      google.script.run
+        .withSuccessHandler(function (data) {
+          btn.disabled = false;
+          renderGantt(data);
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          document.getElementById('ganttSheet').innerHTML =
+            '<div class="gantt-empty">エラー: ' + escapeHtml(err.message) + '</div>';
+        })
+        .getGanttPayload();
+    }
+
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnClose').addEventListener('click', function () {
+      google.script.host.close();
+    });
+    load();
+  </script>
+</body>
+</html>
