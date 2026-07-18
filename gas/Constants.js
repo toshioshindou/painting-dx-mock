@@ -20,7 +20,7 @@ var ADJUST_COL = {
   COLOR: 4,    // 色
   QTY: 5,      // 数量
   LINE: 6,     // ライン
-  START: 7,    // 希望開始日時（編集可）
+  START: 7,    // 計画開始時刻（編集可）
   END: 8,      // 完了予定
   STATUS: 9,   // 状態
 };
@@ -35,12 +35,12 @@ var ADJUST_HEADERS_FIXED = [
   '色',
   '数量',
   'ライン',
-  '希望開始日時',
+  '計画開始時刻',
   '完了予定',
   '状態',
 ];
 
-/** 希望開始日時セルの入力色 */
+/** 計画開始時刻セルの入力色 */
 var ADJUST_START_EDIT_BG = '#FFF8E1';
 
 var STATUS_PENDING = '未計算';
@@ -176,3 +176,9 @@ var GANTT_STEP_COLORS = {
   '焼付乾燥': { bg: '#E8F0FE', fg: '#1967D2' },
   '検査梱包': { bg: '#F3E8FD', fg: '#7B1FA2' },
 };
+
+/** 工程バー開始（切替）位置に引く太い左縦線の色 */
+var GANTT_START_BORDER_COLOR = '#202124';
+
+/** 時間軸の細い縦横罫線（バー上でも常時表示） */
+var GANTT_GRID_BORDER_COLOR = '#DADCE0';

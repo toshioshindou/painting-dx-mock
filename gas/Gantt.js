@@ -31,27 +31,43 @@ var GANTT_NIGHT_BG = '#F1F3F4';
 var GANTT_HOUR_MS = 3600000;
 
 /**
- * メニュー「工程管理 → 工程ガントチャート」
- * 「工程ガント」シートを再描画してアクティブにする
+ * 工程ガントを再描画する（アラート・アクティブ切替なし）
+ * @returns {{ok:boolean, message?:string, sheet?:GoogleAppsScript.Spreadsheet.Sheet}}
  */
-function refreshGanttSheet() {
+function refreshGanttSheetQuiet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var ui = SpreadsheetApp.getUi();
   var model = buildGanttModel_();
   var gantt = getOrCreateSheet_(ss, SHEET_GANTT);
 
   gantt.clear();
 
   if (!model.ok) {
-    gantt.getRange(1, 1).setValue(model.message || '表示できる工程がありません。');
+    var message = model.message || '表示できる工程がありません。';
+    gantt.getRange(1, 1).setValue(message);
     gantt.setColumnWidth(1, 480);
-    ss.setActiveSheet(gantt);
-    ui.alert(model.message || '表示できる工程がありません。');
-    return;
+    return { ok: false, message: message, sheet: gantt };
   }
 
   renderGanttToSheet_(gantt, model);
-  ss.setActiveSheet(gantt);
+  return { ok: true, sheet: gantt };
+}
+
+/**
+ * メニュー「工程管理 → 工程ガントチャート」
+ * 「工程ガント」シートを再描画してアクティブにする
+ */
+function refreshGanttSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ui = SpreadsheetApp.getUi();
+  var result = refreshGanttSheetQuiet_();
+
+  if (!result.ok) {
+    if (result.sheet) ss.setActiveSheet(result.sheet);
+    ui.alert(result.message || '表示できる工程がありません。');
+    return;
+  }
+
+  ss.setActiveSheet(result.sheet);
 }
 
 /**
@@ -387,7 +403,7 @@ function ganttTaskNote_(task) {
 }
 
 /**
- * モデルをシートへ描画
+ * モデルをシートへ描画（配列一括書き込み）
  * @param {GoogleAppsScript.Spreadsheet.Sheet} gantt
  * @param {{slots:Date[], rows:Array, orderCount:number}} model
  */
@@ -396,32 +412,80 @@ function renderGanttToSheet_(gantt, model) {
   var rows = model.rows;
   var numCols = 1 + slots.length;
   var numRows = 1 + rows.length;
-
-  var header = ['リソース'];
-  for (var s = 0; s < slots.length; s++) {
-    header.push(formatGanttHourLabel_(slots[s]));
+  var nightFlags = [];
+  for (var ns = 0; ns < slots.length; ns++) {
+    nightFlags.push(isGanttNightSlot_(slots[ns]));
   }
 
-  var values = [header];
+  var values = [];
+  var backgrounds = [];
+  var fontColors = [];
+  var startMarkers = []; // {row, col, note} シート座標（1-based）
+
+  // ヘッダー行
+  var headerVals = ['リソース'];
+  var headerBg = ['#E8F0FE'];
+  var headerFg = ['#202124'];
+  for (var s = 0; s < slots.length; s++) {
+    headerVals.push(formatGanttHourLabel_(slots[s]));
+    headerBg.push(nightFlags[s] ? GANTT_NIGHT_BG : '#E8F0FE');
+    headerFg.push('#202124');
+  }
+  values.push(headerVals);
+  backgrounds.push(headerBg);
+  fontColors.push(headerFg);
+
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
-    var label;
+    var rowVals = [];
+    var rowBg = [];
+    var rowFg = [];
+    var sheetRow = i + 2;
+
     if (row.type === 'header') {
-      label = '■ ' + row.line;
+      var lineStyle = LINE_MARKER_STYLES[row.line] || { bg: '#E8EAED', fg: '#3C4043' };
+      rowVals.push('■ ' + row.line);
+      rowBg.push(lineStyle.bg);
+      rowFg.push(lineStyle.fg);
+      for (var hc = 0; hc < slots.length; hc++) {
+        rowVals.push('');
+        rowBg.push(lineStyle.bg);
+        rowFg.push(lineStyle.fg);
+      }
     } else {
-      label = row.label + (row.sublabel ? '（' + row.sublabel + '）' : '');
+      var label = row.label + (row.sublabel ? '（' + row.sublabel + '）' : '');
+      rowVals.push(label);
+      rowBg.push(row.isFurnace ? '#F8F9FA' : '#FFFFFF');
+      rowFg.push('#202124');
+      for (var c = 0; c < slots.length; c++) {
+        rowVals.push('');
+        rowBg.push(nightFlags[c] ? GANTT_NIGHT_BG : '#FFFFFF');
+        rowFg.push('#202124');
+      }
+      fillGanttTaskArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, row.tasks || []);
     }
-    var lineVals = [label];
-    for (var c = 0; c < slots.length; c++) lineVals.push('');
-    values.push(lineVals);
+
+    values.push(rowVals);
+    backgrounds.push(rowBg);
+    fontColors.push(rowFg);
   }
 
-  gantt.getRange(1, 1, numRows, numCols).setValues(values);
+  var fullRange = gantt.getRange(1, 1, numRows, numCols);
+  fullRange.setValues(values);
+  fullRange.setBackgrounds(backgrounds);
+  fullRange.setFontColors(fontColors);
+
   gantt.getRange(1, 1, 1, numCols)
     .setFontWeight('bold')
-    .setBackground('#E8F0FE')
     .setHorizontalAlignment('center')
     .setWrap(true);
+
+  // ライン見出し行を太字
+  for (var hr = 0; hr < rows.length; hr++) {
+    if (rows[hr].type === 'header') {
+      gantt.getRange(hr + 2, 1, 1, numCols).setFontWeight('bold');
+    }
+  }
 
   gantt.setFrozenRows(1);
   gantt.setFrozenColumns(1);
@@ -430,33 +494,29 @@ function renderGanttToSheet_(gantt, model) {
     gantt.setColumnWidth(w, 44);
   }
 
-  // 夜間帯のヘッダー＋データ列をグレーに
-  for (var ns = 0; ns < slots.length; ns++) {
-    if (!isGanttNightSlot_(slots[ns])) continue;
-    gantt.getRange(1, ns + 2, numRows, 1).setBackground(GANTT_NIGHT_BG);
+  // 時間軸: 細い縦横罫線 + 左詰め + フォントサイズ
+  if (slots.length > 0) {
+    var trackRange = gantt.getRange(1, 2, numRows, slots.length);
+    trackRange
+      .setBorder(
+        true, true, true, true, true, true,
+        GANTT_GRID_BORDER_COLOR, SpreadsheetApp.BorderStyle.SOLID
+      )
+      .setHorizontalAlignment('left')
+      .setFontSize(8);
+    // ヘッダー時間軸は中央のまま
+    gantt.getRange(1, 2, 1, slots.length).setHorizontalAlignment('center');
   }
 
-  for (var r = 0; r < rows.length; r++) {
-    var sheetRow = r + 2;
-    var gRow = rows[r];
-
-    if (gRow.type === 'header') {
-      var lineStyle = LINE_MARKER_STYLES[gRow.line] || { bg: '#E8EAED', fg: '#3C4043' };
-      gantt.getRange(sheetRow, 1, 1, numCols)
-        .setBackground(lineStyle.bg)
-        .setFontColor(lineStyle.fg)
-        .setFontWeight('bold');
-      continue;
-    }
-
-    gantt.getRange(sheetRow, 1)
-      .setBackground(gRow.isFurnace ? '#F8F9FA' : '#FFFFFF')
-      .setFontWeight('normal');
-
-    var tasks = gRow.tasks || [];
-    for (var ti = 0; ti < tasks.length; ti++) {
-      paintGanttTask_(gantt, sheetRow, slots, tasks[ti]);
-    }
+  // 工程開始セルのみ太い左縦線 + ノート
+  for (var m = 0; m < startMarkers.length; m++) {
+    var marker = startMarkers[m];
+    var cell = gantt.getRange(marker.row, marker.col);
+    cell.setBorder(
+      null, true, null, null, null, null,
+      GANTT_START_BORDER_COLOR, SpreadsheetApp.BorderStyle.SOLID_THICK
+    );
+    if (marker.note) cell.setNote(marker.note);
   }
 
   gantt.getRange(1, 1).setNote(
@@ -466,40 +526,46 @@ function renderGanttToSheet_(gantt, model) {
 }
 
 /**
- * 1タスクを時間セルに塗りつぶす
- * @param {GoogleAppsScript.Spreadsheet.Sheet} gantt
+ * タスクを values/backgrounds/fontColors 配列へ描画し、開始マーカーを収集
+ * @param {Array} rowVals 行の値配列（col0=リソース）
+ * @param {Array} rowBg
+ * @param {Array} rowFg
+ * @param {Array} startMarkers
  * @param {number} sheetRow
  * @param {Date[]} slots
- * @param {Object} task
+ * @param {Array} tasks
  */
-function paintGanttTask_(gantt, sheetRow, slots, task) {
-  var colors = GANTT_STEP_COLORS[task.stepName] || { bg: '#E8EAED', fg: '#3C4043' };
-  var startMs = task.start.getTime();
-  var endMs = task.end.getTime();
-  var firstCol = -1;
-  var lastCol = -1;
+function fillGanttTaskArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, tasks) {
+  for (var ti = 0; ti < tasks.length; ti++) {
+    var task = tasks[ti];
+    var colors = GANTT_STEP_COLORS[task.stepName] || { bg: '#E8EAED', fg: '#3C4043' };
+    var startMs = task.start.getTime();
+    var endMs = task.end.getTime();
+    var firstCol = -1;
+    var lastCol = -1;
 
-  for (var i = 0; i < slots.length; i++) {
-    var slotStart = slots[i].getTime();
-    var slotEnd = slotStart + GANTT_HOUR_MS;
-    if (startMs < slotEnd && endMs > slotStart) {
-      if (firstCol < 0) firstCol = i;
-      lastCol = i;
+    for (var i = 0; i < slots.length; i++) {
+      var slotStart = slots[i].getTime();
+      var slotEnd = slotStart + GANTT_HOUR_MS;
+      if (startMs < slotEnd && endMs > slotStart) {
+        if (firstCol < 0) firstCol = i;
+        lastCol = i;
+      }
     }
-  }
+    if (firstCol < 0) continue;
 
-  if (firstCol < 0) return;
-
-  var note = ganttTaskNote_(task);
-  for (var col = firstCol; col <= lastCol; col++) {
-    var cell = gantt.getRange(sheetRow, col + 2);
-    cell.setBackground(colors.bg);
-    cell.setFontColor(colors.fg);
-    cell.setFontSize(8);
-    cell.setHorizontalAlignment('center');
-    cell.setNote(note);
-    if (col === firstCol) {
-      cell.setValue(ganttBarLabel_(task));
+    for (var col = firstCol; col <= lastCol; col++) {
+      var idx = col + 1; // values 配列内（0=リソース）
+      rowBg[idx] = colors.bg;
+      rowFg[idx] = colors.fg;
+      if (col === firstCol) {
+        rowVals[idx] = ganttBarLabel_(task);
+        startMarkers.push({
+          row: sheetRow,
+          col: col + 2,
+          note: ganttTaskNote_(task),
+        });
+      }
     }
   }
 }

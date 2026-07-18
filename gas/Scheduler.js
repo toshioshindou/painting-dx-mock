@@ -91,7 +91,7 @@ function getResourceKey(line, step) {
  * @param {{qty:number, line:string, startDate:Date}} order
  * @param {{steps:Array}} master
  * @param {{cal:Object}} ctx
- * @returns {{timeline:Array, endDate:Date, totalHours:number}}
+ * @returns {{timeline:Array, endDate:Date, totalHours:number, delayInfo:Object|null}}
  */
 function scheduleOrderNaive(order, master, ctx) {
   var cal = ctx.cal;
@@ -104,6 +104,7 @@ function scheduleOrderNaive(order, master, ctx) {
   var totalHours = 0;
   var timeline = [];
   var activeSteps = steps.filter(isActiveStep);
+  var delayInfo = null;
 
   for (var i = 0; i < activeSteps.length; i++) {
     var s = activeSteps[i];
@@ -133,6 +134,36 @@ function scheduleOrderNaive(order, master, ctx) {
       actualDur = fitted.durationH;
     }
 
+    // 先頭工程が希望開始より遅れた場合のみ原因を記録
+    if (i === 0 && start.getTime() > desiredStart.getTime()) {
+      if (resFree.getTime() > desiredStart.getTime()) {
+        if (isDry) {
+          delayInfo = {
+            kind: 'equipment',
+            stepName: s.name,
+            equipment: s.equipment || '乾燥炉',
+            desiredStart: desiredStart,
+            actualStart: start,
+          };
+        } else {
+          delayInfo = {
+            kind: 'labor',
+            stepName: s.name,
+            line: line,
+            desiredStart: desiredStart,
+            actualStart: start,
+          };
+        }
+      } else {
+        delayInfo = {
+          kind: 'offHours',
+          stepName: s.name,
+          desiredStart: desiredStart,
+          actualStart: start,
+        };
+      }
+    }
+
     cal[resKey] = end;
 
     timeline.push({
@@ -153,6 +184,7 @@ function scheduleOrderNaive(order, master, ctx) {
     timeline: timeline,
     endDate: prevStepEnd,
     totalHours: totalHours,
+    delayInfo: delayInfo,
   };
 }
 

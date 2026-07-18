@@ -1,6 +1,6 @@
 /**
  * 工程調整シート
- * 希望開始日時を編集し、共有資源へ左詰めした予定をプレビュー／受注入力へ適用
+ * 計画開始時刻を編集し、共有資源へ左詰めした予定をプレビュー／受注入力へ適用
  */
 
 var ADJUST_HOUR_MS = 3600000;
@@ -38,18 +38,27 @@ function refreshAdjustmentSheet() {
 
   var sheet = getOrCreateSheet_(ss, SHEET_ADJUST);
   renderAdjustSheet_(sheet, model);
+
+  // 工程ガントも同時更新（受注入力の現行予定）。失敗しても調整シート更新は継続
+  try {
+    refreshGanttSheetQuiet_();
+  } catch (e) {
+    // 握りつぶし（二重アラート防止）
+  }
+
   ss.setActiveSheet(sheet);
   ui.alert(
     '工程調整シートを更新しました',
-    '「希望開始日時」を編集し、「調整をプレビュー」で詰め直しを確認できます。\n' +
-    '確定する場合は「調整を適用」を実行してください。',
+    '「計画開始時刻」を編集し、「調整をプレビュー」で詰め直しを確認できます。\n' +
+    '確定する場合は「調整を適用」を実行してください。\n' +
+    '（工程ガントも同時に更新しました）',
     ui.ButtonSet.OK
   );
 }
 
 /**
  * メニュー「工程管理 → 調整をプレビュー」
- * 編集中の希望開始日時を保持したまま左詰め再計算・再描画
+ * 編集中の計画開始時刻を起点に左詰め再計算・再描画
  */
 function previewAdjustedSchedule() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -79,7 +88,7 @@ function previewAdjustedSchedule() {
 
 /**
  * メニュー「工程管理 → 調整を適用」
- * 確認後、希望開始日時と工程日時を受注入力へ一括反映（工程ガントは触らない）
+ * 確認後、計画開始時刻と工程日時を受注入力へ一括反映（工程ガントは触らない）
  */
 function applyAdjustedSchedule() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -159,7 +168,7 @@ function applyAdjustedSchedule() {
 }
 
 /**
- * 希望開始日時の昇順、同時刻なら受注No順で左詰め計画
+ * 計画開始時刻の昇順、同時刻なら受注No順で左詰め計画
  * @param {Array} orderList
  * @returns {{orders:Array, metrics:{makespanH:number}}}
  */
@@ -207,6 +216,7 @@ function planScheduleByDesiredStart_(orderList) {
       endDate: result.endDate,
       totalHours: result.totalHours,
       error: null,
+      delayInfo: result.delayInfo || null,
     });
   });
 
@@ -219,6 +229,26 @@ function planScheduleByDesiredStart_(orderList) {
     orders: planned,
     metrics: { makespanH: makespanH },
   };
+}
+
+/**
+ * 遅延理由を状態列向けの文言に整形
+ * @param {Object} delayInfo
+ * @returns {string}
+ */
+function formatDelayStatusMessage_(delayInfo) {
+  if (!delayInfo) return '';
+  var desired = formatAdjustDateTime_(delayInfo.desiredStart);
+  var actual = formatAdjustDateTime_(delayInfo.actualStart);
+  var cause;
+  if (delayInfo.kind === 'equipment') {
+    cause = delayInfo.stepName + '設備「' + (delayInfo.equipment || '乾燥炉') + '」共用のため';
+  } else if (delayInfo.kind === 'labor') {
+    cause = (delayInfo.line || '') + ' / ' + delayInfo.stepName + '工程 共用のため';
+  } else {
+    cause = '営業時間外のため';
+  }
+  return '調整: ' + cause + '、入力 ' + desired + ' → 計画開始 ' + actual;
 }
 
 /**
@@ -239,7 +269,7 @@ function buildAdjustWorkingOrders_(sourceOrders) {
       color: o.color || '',
       qty: o.qty || 0,
       line: o.line || '',
-      startDate: o.startDate,
+      startDate: roundToMinute_(o.startDate),
       sourceRowIndex: o.rowIndex,
     };
 
@@ -249,7 +279,7 @@ function buildAdjustWorkingOrders_(sourceOrders) {
       continue;
     }
     if (!item.product || !item.paintType || !item.qty || !item.startDate) {
-      item.statusMessage = '必須項目不足（製品種別/塗装タイプ/数量/希望開始日時）';
+      item.statusMessage = '必須項目不足（製品種別/塗装タイプ/数量/計画開始時刻）';
       invalid.push(item);
       continue;
     }
@@ -305,7 +335,7 @@ function readAdjustSheetOrders_(sheet) {
     }
     seen[idStr] = true;
 
-    var startDate = toDateOrNull_(row[ADJUST_COL.START - 1]);
+    var startDate = roundToMinute_(toDateOrNull_(row[ADJUST_COL.START - 1]));
     var product = row[ADJUST_COL.PRODUCT - 1] || '';
     var paintType = row[ADJUST_COL.PAINT - 1] || '';
     var qty = Number(row[ADJUST_COL.QTY - 1]) || 0;
@@ -321,7 +351,7 @@ function readAdjustSheetOrders_(sheet) {
     };
 
     if (!product || !paintType || !qty || !startDate) {
-      item.statusMessage = '必須項目不足（製品種別/塗装タイプ/数量/希望開始日時）';
+      item.statusMessage = '必須項目不足（製品種別/塗装タイプ/数量/計画開始時刻）';
     }
     orders.push(item);
   }
@@ -403,6 +433,7 @@ function buildAdjustRenderModel_(working, planned) {
     var base = working.valid[v];
     var p = plannedById[String(base.id)];
     if (p) {
+      var delayMsg = p.error ? '' : formatDelayStatusMessage_(p.delayInfo);
       displayOrders.push({
         id: base.id,
         product: base.product,
@@ -410,11 +441,13 @@ function buildAdjustRenderModel_(working, planned) {
         color: base.color,
         qty: base.qty,
         line: p.line || base.line,
-        startDate: base.startDate,
+        // 資源競合等で後ろへ調整された場合は、先頭工程の実時刻を計画開始として表示・適用
+        startDate: p.timeline && p.timeline.length ? p.timeline[0].start : base.startDate,
         endDate: p.endDate,
         timeline: p.timeline || [],
         status: p.error ? STATUS_ERROR : STATUS_DONE,
-        statusMessage: p.error || '',
+        statusMessage: p.error || delayMsg,
+        delayInfo: p.delayInfo || null,
       });
     }
   }
@@ -505,7 +538,7 @@ function buildAdjustRenderModel_(working, planned) {
 }
 
 /**
- * 調整シート全体を描画
+ * 調整シート全体を描画（配列一括書き込み）
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {{slots:Date[], rows:Array}} model
  */
@@ -514,25 +547,65 @@ function renderAdjustSheet_(sheet, model) {
   var rows = model.rows;
   var numCols = ADJUST_FIXED_COLS + slots.length;
   var numRows = 1 + rows.length;
+  var nightFlags = [];
+  for (var ns = 0; ns < slots.length; ns++) {
+    nightFlags.push(isAdjustNightSlot_(slots[ns]));
+  }
 
   sheet.clear();
 
-  var header = ADJUST_HEADERS_FIXED.slice();
-  for (var s = 0; s < slots.length; s++) {
-    header.push(formatAdjustHourLabel_(slots[s]));
-  }
+  var values = [];
+  var backgrounds = [];
+  var fontColors = [];
+  var startMarkers = [];
+  var delayNotes = []; // {row, note} 計画開始セルへのノート
 
-  var values = [header];
+  // ヘッダー
+  var headerVals = ADJUST_HEADERS_FIXED.slice();
+  var headerBg = [];
+  var headerFg = [];
+  for (var hf = 0; hf < ADJUST_FIXED_COLS; hf++) {
+    headerBg.push('#E8F0FE');
+    headerFg.push('#202124');
+  }
+  for (var s = 0; s < slots.length; s++) {
+    headerVals.push(formatAdjustHourLabel_(slots[s]));
+    headerBg.push(nightFlags[s] ? ADJUST_NIGHT_BG : '#E8F0FE');
+    headerFg.push('#202124');
+  }
+  values.push(headerVals);
+  backgrounds.push(headerBg);
+  fontColors.push(headerFg);
+
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
+    var sheetRow = i + 2;
+    var rowVals = [];
+    var rowBg = [];
+    var rowFg = [];
+
     if (r.type === 'header') {
-      var hrow = ['■ ' + r.line];
-      for (var hc = 1; hc < numCols; hc++) hrow.push('');
-      values.push(hrow);
+      var lineStyle = LINE_MARKER_STYLES[r.line] || { bg: '#E8EAED', fg: '#3C4043' };
+      rowVals.push('■ ' + r.line);
+      rowBg.push(lineStyle.bg);
+      rowFg.push(lineStyle.fg);
+      for (var hc = 1; hc < numCols; hc++) {
+        rowVals.push('');
+        rowBg.push(lineStyle.bg);
+        rowFg.push(lineStyle.fg);
+      }
     } else {
       var o = r.order;
-      var statusText = o.statusMessage ? (o.status + ': ' + o.statusMessage) : o.status;
-      var lineVals = [
+      var isDelayed = !!(o.delayInfo && o.statusMessage);
+      var statusText;
+      if (o.status === STATUS_ERROR) {
+        statusText = o.statusMessage ? (o.status + ': ' + o.statusMessage) : o.status;
+      } else if (isDelayed) {
+        statusText = o.statusMessage;
+      } else {
+        statusText = o.status;
+      }
+      rowVals = [
         o.id,
         o.product,
         o.paintType,
@@ -543,17 +616,51 @@ function renderAdjustSheet_(sheet, model) {
         o.endDate || '',
         statusText,
       ];
-      for (var gc = 0; gc < slots.length; gc++) lineVals.push('');
-      values.push(lineVals);
+      // 固定列背景
+      for (var fc = 0; fc < ADJUST_COL.LINE; fc++) {
+        rowBg.push('#FAFAFA');
+        rowFg.push('#202124');
+      }
+      rowBg.push(ADJUST_START_EDIT_BG); // 計画開始
+      rowFg.push(isDelayed ? '#D93025' : '#202124');
+      rowBg.push('#FAFAFA'); // 完了予定
+      rowFg.push('#202124');
+      rowBg.push(isDelayed ? '#FCE8E6' : '#FAFAFA'); // 状態
+      rowFg.push(isDelayed ? '#D93025' : '#202124');
+
+      if (isDelayed) {
+        delayNotes.push({ row: sheetRow, note: o.statusMessage });
+      }
+
+      for (var gc = 0; gc < slots.length; gc++) {
+        rowVals.push('');
+        rowBg.push(nightFlags[gc] ? ADJUST_NIGHT_BG : '#FFFFFF');
+        rowFg.push('#202124');
+      }
+
+      fillAdjustTimelineArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, o);
     }
+
+    values.push(rowVals);
+    backgrounds.push(rowBg);
+    fontColors.push(rowFg);
   }
 
-  sheet.getRange(1, 1, numRows, numCols).setValues(values);
+  var fullRange = sheet.getRange(1, 1, numRows, numCols);
+  fullRange.setValues(values);
+  fullRange.setBackgrounds(backgrounds);
+  fullRange.setFontColors(fontColors);
+
   sheet.getRange(1, 1, 1, numCols)
     .setFontWeight('bold')
-    .setBackground('#E8F0FE')
     .setHorizontalAlignment('center')
     .setWrap(true);
+
+  for (var hr = 0; hr < rows.length; hr++) {
+    if (rows[hr].type === 'header') {
+      sheet.getRange(hr + 2, 1, 1, numCols).setFontWeight('bold');
+    }
+  }
 
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(ADJUST_FIXED_COLS);
@@ -566,60 +673,63 @@ function renderAdjustSheet_(sheet, model) {
   sheet.setColumnWidth(ADJUST_COL.LINE, 70);
   sheet.setColumnWidth(ADJUST_COL.START, 100);
   sheet.setColumnWidth(ADJUST_COL.END, 100);
-  sheet.setColumnWidth(ADJUST_COL.STATUS, 160);
+  sheet.setColumnWidth(ADJUST_COL.STATUS, 320);
   for (var w = ADJUST_FIXED_COLS + 1; w <= numCols; w++) {
     sheet.setColumnWidth(w, 44);
   }
 
-  // 夜間帯
-  for (var ns = 0; ns < slots.length; ns++) {
-    if (!isAdjustNightSlot_(slots[ns])) continue;
-    sheet.getRange(1, ADJUST_FIXED_COLS + 1 + ns, numRows, 1).setBackground(ADJUST_NIGHT_BG);
+  // 計画開始・完了予定の日時形式を列単位で適用
+  if (numRows > 1) {
+    sheet.getRange(2, ADJUST_COL.START, numRows - 1, 1).setNumberFormat(DATETIME_FORMAT);
+    sheet.getRange(2, ADJUST_COL.END, numRows - 1, 1).setNumberFormat(DATETIME_FORMAT);
+    sheet.getRange(2, ADJUST_COL.STATUS, numRows - 1, 1).setWrap(true);
   }
 
-  // 希望開始日時フォーマット・入力色（受注行のみ）
-  for (var rr = 0; rr < rows.length; rr++) {
-    var sheetRow = rr + 2;
-    var gRow = rows[rr];
+  // 調整された受注の計画開始セルへ理由ノート
+  for (var dn = 0; dn < delayNotes.length; dn++) {
+    sheet.getRange(delayNotes[dn].row, ADJUST_COL.START).setNote(delayNotes[dn].note);
+  }
 
-    if (gRow.type === 'header') {
-      var lineStyle = LINE_MARKER_STYLES[gRow.line] || { bg: '#E8EAED', fg: '#3C4043' };
-      sheet.getRange(sheetRow, 1, 1, numCols)
-        .setBackground(lineStyle.bg)
-        .setFontColor(lineStyle.fg)
-        .setFontWeight('bold');
-      continue;
-    }
+  // 時間軸: 細い縦横罫線 + 左詰め
+  if (slots.length > 0) {
+    var trackRange = sheet.getRange(1, ADJUST_FIXED_COLS + 1, numRows, slots.length);
+    trackRange
+      .setBorder(
+        true, true, true, true, true, true,
+        GANTT_GRID_BORDER_COLOR, SpreadsheetApp.BorderStyle.SOLID
+      )
+      .setHorizontalAlignment('left')
+      .setFontSize(8);
+    sheet.getRange(1, ADJUST_FIXED_COLS + 1, 1, slots.length)
+      .setHorizontalAlignment('center');
+  }
 
-    sheet.getRange(sheetRow, ADJUST_COL.START)
-      .setNumberFormat(DATETIME_FORMAT)
-      .setBackground(ADJUST_START_EDIT_BG);
-    if (gRow.order.endDate) {
-      sheet.getRange(sheetRow, ADJUST_COL.END).setNumberFormat(DATETIME_FORMAT);
-    }
-
-    // 参照列は薄い背景
-    sheet.getRange(sheetRow, 1, 1, ADJUST_COL.LINE)
-      .setBackground('#FAFAFA');
-    sheet.getRange(sheetRow, ADJUST_COL.END, 1, 2)
-      .setBackground('#FAFAFA');
-
-    paintAdjustOrderTimeline_(sheet, sheetRow, slots, gRow.order);
+  for (var m = 0; m < startMarkers.length; m++) {
+    var marker = startMarkers[m];
+    var cell = sheet.getRange(marker.row, marker.col);
+    cell.setBorder(
+      null, true, null, null, null, null,
+      GANTT_START_BORDER_COLOR, SpreadsheetApp.BorderStyle.SOLID_THICK
+    );
+    if (marker.note) cell.setNote(marker.note);
   }
 
   sheet.getRange(1, ADJUST_COL.START).setNote(
-    '編集可: 希望開始日時を変更後、「調整をプレビュー」で左詰めを確認し、「調整を適用」で受注入力へ反映'
+    '編集可: 計画開始時刻を変更後、「調整をプレビュー」で左詰めを確認し、「調整を適用」で受注入力へ反映'
   );
 }
 
 /**
- * 1受注の工程バーを時間セルに描画
- * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * 工程バーを配列へ描画し、開始マーカーを収集
+ * @param {Array} rowVals
+ * @param {Array} rowBg
+ * @param {Array} rowFg
+ * @param {Array} startMarkers
  * @param {number} sheetRow
  * @param {Date[]} slots
  * @param {Object} order
  */
-function paintAdjustOrderTimeline_(sheet, sheetRow, slots, order) {
+function fillAdjustTimelineArrays_(rowVals, rowBg, rowFg, startMarkers, sheetRow, slots, order) {
   var timeline = order.timeline || [];
   for (var t = 0; t < timeline.length; t++) {
     var step = timeline[t];
@@ -654,17 +764,31 @@ function paintAdjustOrderTimeline_(sheet, sheetRow, slots, order) {
 
     var short = ADJUST_STEP_SHORT[step.name] || step.name;
     for (var col = firstCol; col <= lastCol; col++) {
-      var cell = sheet.getRange(sheetRow, ADJUST_FIXED_COLS + 1 + col);
-      cell.setBackground(colors.bg);
-      cell.setFontColor(colors.fg);
-      cell.setFontSize(8);
-      cell.setHorizontalAlignment('center');
-      cell.setNote(note);
+      var idx = ADJUST_FIXED_COLS + col;
+      rowBg[idx] = colors.bg;
+      rowFg[idx] = colors.fg;
       if (col === firstCol) {
-        cell.setValue(short);
+        rowVals[idx] = short;
+        startMarkers.push({
+          row: sheetRow,
+          col: ADJUST_FIXED_COLS + 1 + col,
+          note: note,
+        });
       }
     }
   }
+}
+
+/**
+ * 秒・ミリ秒を切り捨てて分単位に丸める（計画開始時刻の入力ゆらぎ対策）
+ * @param {Date|null} d
+ * @returns {Date|null}
+ */
+function roundToMinute_(d) {
+  if (!d || isNaN(d.getTime())) return d;
+  var r = new Date(d.getTime());
+  r.setSeconds(0, 0);
+  return r;
 }
 
 /**
