@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    :root {
+      --sheets-green: #188038;
+      --sheets-green-dark: #137333;
+      --border: #DADCE0;
+      --bg: #F8F9FA;
+      --text: #202124;
+      --muted: #5F6368;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Google Sans", Roboto, Arial, sans-serif;
+      margin: 0;
+      padding: 16px;
+      color: var(--text);
+      background: #fff;
+      font-size: 13px;
+    }
+    h1 {
+      font-size: 16px;
+      font-weight: 500;
+      margin: 0 0 4px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 16px;
+    }
+    .field {
+      margin-bottom: 12px;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    select, input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 13px;
+      background: #fff;
+    }
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--sheets-green);
+      box-shadow: 0 0 0 2px rgba(24, 128, 56, 0.15);
+    }
+    .btn-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 20px;
+    }
+    button {
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--sheets-green);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--sheets-green-dark); }
+    .btn-primary:disabled {
+      background: #A8DAB5;
+      cursor: not-allowed;
+    }
+    .btn-secondary {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .msg {
+      margin-top: 12px;
+      padding: 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      display: none;
+    }
+    .msg.ok {
+      display: block;
+      background: #E6F4EA;
+      color: #137333;
+    }
+    .msg.err {
+      display: block;
+      background: #FCE8E6;
+      color: #C5221F;
+    }
+    .line-hint {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+  </style>
+</head>
+<body>
+  <h1>新規受注</h1>
+  <div class="sub">マスタから選択してスケジュールを確定します</div>
+
+  <div class="field">
+    <label for="product">製品種別</label>
+    <select id="product"></select>
+  </div>
+  <div class="field">
+    <label for="paintType">塗装タイプ</label>
+    <select id="paintType"></select>
+    <div class="line-hint" id="lineHint"></div>
+  </div>
+  <div class="field">
+    <label for="color">色</label>
+    <select id="color"></select>
+  </div>
+  <div class="field">
+    <label for="qty">数量</label>
+    <input type="number" id="qty" value="50" min="1" max="9999">
+  </div>
+  <div class="field">
+    <label for="start">着手日時</label>
+    <input type="datetime-local" id="start">
+  </div>
+
+  <div class="btn-row">
+    <button type="button" class="btn-primary" id="btnSubmit">スケジュール確定</button>
+    <button type="button" class="btn-secondary" id="btnClose">閉じる</button>
+  </div>
+  <div class="msg" id="msg"></div>
+
+  <script>
+    var lineByKey = {};
+
+    function showMsg(text, ok) {
+      var el = document.getElementById('msg');
+      el.textContent = text;
+      el.className = 'msg ' + (ok ? 'ok' : 'err');
+    }
+
+    function clearMsg() {
+      var el = document.getElementById('msg');
+      el.className = 'msg';
+      el.textContent = '';
+    }
+
+    function fillSelect(id, items, selected) {
+      var sel = document.getElementById(id);
+      sel.innerHTML = '';
+      (items || []).forEach(function (item) {
+        var opt = document.createElement('option');
+        opt.value = item;
+        opt.textContent = item;
+        if (item === selected) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function updatePaintTypes(product, preferred) {
+      google.script.run
+        .withSuccessHandler(function (paints) {
+          fillSelect('paintType', paints, preferred || (paints[0] || ''));
+          updateLineHint();
+        })
+        .withFailureHandler(function (err) {
+          showMsg('塗装タイプ取得エラー: ' + err.message, false);
+        })
+        .getPaintTypesForProduct(product);
+    }
+
+    function updateLineHint() {
+      var product = document.getElementById('product').value;
+      var paint = document.getElementById('paintType').value;
+      var key = product + '||' + paint;
+      var line = lineByKey[key];
+      document.getElementById('lineHint').textContent =
+        line ? ('推奨ライン: ' + line) : '';
+    }
+
+    function onReady(data) {
+      lineByKey = data.lineByKey || {};
+      fillSelect('product', data.products, data.products[0]);
+      fillSelect('color', data.colors, data.colors[0] || 'ホワイト');
+      document.getElementById('qty').value = data.defaultQty || 50;
+      document.getElementById('start').value = data.defaultStart || '';
+      if (data.products && data.products.length) {
+        updatePaintTypes(data.products[0]);
+      }
+    }
+
+    document.getElementById('product').addEventListener('change', function () {
+      clearMsg();
+      updatePaintTypes(this.value);
+    });
+    document.getElementById('paintType').addEventListener('change', function () {
+      clearMsg();
+      updateLineHint();
+    });
+
+    document.getElementById('btnSubmit').addEventListener('click', function () {
+      clearMsg();
+      var btn = document.getElementById('btnSubmit');
+      var payload = {
+        product: document.getElementById('product').value,
+        paintType: document.getElementById('paintType').value,
+        color: document.getElementById('color').value,
+        qty: Number(document.getElementById('qty').value),
+        start: document.getElementById('start').value
+      };
+      if (!payload.product || !payload.paintType) {
+        showMsg('製品種別と塗装タイプを選択してください', false);
+        return;
+      }
+      if (!payload.qty || payload.qty < 1) {
+        showMsg('数量を正しく入力してください', false);
+        return;
+      }
+      if (!payload.start) {
+        showMsg('着手日時を入力してください', false);
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = '処理中…';
+      google.script.run
+        .withSuccessHandler(function (res) {
+          btn.disabled = false;
+          btn.textContent = 'スケジュール確定';
+          if (!res || !res.ok) {
+            showMsg((res && res.message) || '登録に失敗しました', false);
+            return;
+          }
+          showMsg(res.orderId + ' を登録しました（' + res.line + '）', true);
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          btn.textContent = 'スケジュール確定';
+          showMsg('エラー: ' + err.message, false);
+        })
+        .submitNewOrder(payload);
+    });
+
+    document.getElementById('btnClose').addEventListener('click', function () {
+      google.script.host.close();
+    });
+
+    google.script.run
+      .withSuccessHandler(onReady)
+      .withFailureHandler(function (err) {
+        showMsg('初期化エラー: ' + err.message, false);
+      })
+      .getOrderFormBootstrap();
+  </script>
+</body>
+</html>

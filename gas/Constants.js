@@ -1,0 +1,136 @@
+/**
+ * 塗装スケジュール管理 — GAS 共通定数
+ * index.html の WORK_START_H / WORK_END_H / STEP_DEFINITIONS に対応
+ */
+
+var WORK_START_H = 9;
+var WORK_END_H = 18;
+
+var SHEET_ORDER = '受注入力';
+var SHEET_MASTER = '職人暗黙知マスタ';
+var SHEET_CONTACT = '担当者マスタ';
+
+var STATUS_PENDING = '未計算';
+var STATUS_DONE = '計算済み';
+var STATUS_ERROR = 'エラー';
+
+/** 5工程定義（順序固定） */
+var STEP_DEFINITIONS = [
+  { name: '前処理', key: 'prep' },
+  { name: 'マスキング', key: 'mask' },
+  { name: '塗装', key: 'paint' },
+  { name: '焼付乾燥', key: 'dry' },
+  { name: '検査梱包', key: 'inspect' },
+];
+
+/** 受注入力シートの列インデックス（1-based） */
+var ORDER_COL = {
+  ID: 1,           // 受注No
+  PRODUCT: 2,      // 製品種別
+  PAINT: 3,        // 塗装タイプ
+  COLOR: 4,        // 色
+  QTY: 5,          // 数量
+  LINE: 6,         // 推奨ライン（自動）
+  START: 7,        // 着手日時
+  PREP_S: 8,
+  PREP_E: 9,
+  MASK_S: 10,
+  MASK_E: 11,
+  PAINT_S: 12,
+  PAINT_E: 13,
+  DRY_S: 14,
+  DRY_E: 15,
+  INSPECT_S: 16,
+  INSPECT_E: 17,
+  END: 18,         // 完了予定日時
+  STATUS: 19,      // ステータス
+};
+
+var ORDER_HEADERS = [
+  '受注No',
+  '製品種別',
+  '塗装タイプ',
+  '色',
+  '数量',
+  '推奨ライン',
+  '着手日時',
+  '前処理開始',
+  '前処理終了',
+  'マスキング開始',
+  'マスキング終了',
+  '塗装開始',
+  '塗装終了',
+  '焼付乾燥開始',
+  '焼付乾燥終了',
+  '検査梱包開始',
+  '検査梱包終了',
+  '完了予定日時',
+  'ステータス',
+];
+
+var MASTER_HEADERS = [
+  '製品種別',
+  '塗装タイプ',
+  '推奨ライン',
+  '備考',
+  '前処理_段取り(h)',
+  '前処理_タクト(分/50)',
+  '前処理_設備',
+  'マスキング_段取り(h)',
+  'マスキング_タクト(分/50)',
+  'マスキング_設備',
+  '塗装_段取り(h)',
+  '塗装_タクト(分/50)',
+  '塗装_設備',
+  '焼付乾燥_時間(h)',
+  '焼付乾燥_設備',
+  '検査梱包_段取り(h)',
+  '検査梱包_タクト(分/50)',
+  '検査梱包_設備',
+];
+
+var CONTACT_HEADERS = [
+  'ライン',
+  '代表担当者名',
+  '代表Chatメンション',
+  '通知チャンネル',
+  '前処理担当',
+  '前処理メンション',
+  'マスキング担当',
+  'マスキングメンション',
+  '塗装担当',
+  '塗装メンション',
+  '検査梱包担当',
+  '検査梱包メンション',
+];
+
+var PAINT_COLORS = ['ホワイト', 'ブラック', 'レッド', 'ブルー', 'シルバー', 'グリーン'];
+
+/**
+ * 色マーカー（条件付き書式）— index.html COLOR_CHIP_STYLES 相当
+ * Sheets ではバッジ不可のため背景色＋文字色で表現
+ */
+var COLOR_MARKER_STYLES = {
+  'ホワイト': { bg: '#F1F3F4', fg: '#202124' },
+  'ブラック': { bg: '#202124', fg: '#FFFFFF' },
+  'レッド':   { bg: '#D93025', fg: '#FFFFFF' },
+  'ブルー':   { bg: '#1A73E8', fg: '#FFFFFF' },
+  'シルバー': { bg: '#BDC1C6', fg: '#202124' },
+  'グリーン': { bg: '#188038', fg: '#FFFFFF' },
+};
+
+/**
+ * ラインマーカー — index.html .line-a〜d 相当
+ */
+var LINE_MARKER_STYLES = {
+  'Aライン': { bg: '#E8F0FE', fg: '#1967D2' },
+  'Bライン': { bg: '#FCE8E6', fg: '#C5221F' },
+  'Cライン': { bg: '#FEF7E0', fg: '#E37400' },
+  'Dライン': { bg: '#E6F4EA', fg: '#137333' },
+};
+
+/** 受注入力のプルダウン・書式設定の最終行（ヘッダー除く） */
+var ORDER_INPUT_MAX_ROW = 500;
+
+/** 日時の表示形式（年なし） */
+var DATETIME_FORMAT = 'mm/dd hh:mm';
